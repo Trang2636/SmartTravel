@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, MapPin, X } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
 import { Layout } from './components/Layout';
@@ -19,6 +19,12 @@ import { ItineraryPage } from './pages/ItineraryPage';
 import { MembersPage } from './pages/MembersPage';
 import { SavedTripsPage } from './pages/SavedTripsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import {
+  createTripApi,
+  deleteTripApi,
+  fetchTripsApi,
+  updateTripStatusApi,
+} from './services/tripService';
 import type {
   Expense,
   FavoritePlace,
@@ -51,6 +57,26 @@ export function App() {
   // Delete Trip Confirm
   const [deleteTripId, setDeleteTripId] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    fetchTripsApi()
+      .then((remoteTrips) => {
+        if (!active || remoteTrips.length === 0) return;
+        setTrips((prev) => {
+          const remoteIds = new Set(remoteTrips.map((t) => t.id));
+          const merged = [...remoteTrips, ...prev.filter((t) => !remoteIds.has(t.id))];
+          return merged;
+        });
+        setActiveTripId(remoteTrips[0].id);
+      })
+      .catch(() => {
+        // Keep local sample trips when backend is offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeTrip = trips.find((t) => t.id === activeTripId) || trips[0];
 
   const notify = (type: ToastMessage['type'], message: string) => {
@@ -65,13 +91,23 @@ export function App() {
     setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
   };
 
-  const handleCreateTrip = (newTrip: Trip) => {
-    setTrips((prev) => [newTrip, ...prev]);
-    setActiveTripId(newTrip.id);
-    setQuickDest(undefined);
-    setQuickBudget(undefined);
-    setActiveTab('itinerary');
-    notify('success', `AI đã tạo xong lịch trình cho "${newTrip.title}"!`);
+  const handleCreateTrip = async (newTrip: Trip) => {
+    try {
+      const saved = await createTripApi(newTrip);
+      setTrips((prev) => [saved, ...prev]);
+      setActiveTripId(saved.id);
+      setQuickDest(undefined);
+      setQuickBudget(undefined);
+      setActiveTab('itinerary');
+      notify('success', `Đã lưu chuyến đi "${saved.title}" lên hệ thống!`);
+    } catch {
+      setTrips((prev) => [newTrip, ...prev]);
+      setActiveTripId(newTrip.id);
+      setQuickDest(undefined);
+      setQuickBudget(undefined);
+      setActiveTab('itinerary');
+      notify('info', `Đã tạo "${newTrip.title}" ở chế độ cục bộ (chưa kết nối backend).`);
+    }
   };
 
   const handleOpenTrip = (tripId: string, targetTab: NavTab = 'itinerary') => {
@@ -79,19 +115,29 @@ export function App() {
     setActiveTab(targetTab);
   };
 
-  const handleArchiveTrip = (tripId: string) => {
+  const handleArchiveTrip = async (tripId: string) => {
     setTrips((prev) =>
       prev.map((t) => (t.id === tripId ? { ...t, status: 'Đã lưu trữ' } : t))
     );
+    try {
+      await updateTripStatusApi(tripId, 'Đã lưu trữ');
+    } catch {
+      // ignore offline error
+    }
     notify('info', 'Đã chuyển chuyến đi vào mục Đã lưu trữ.');
   };
 
-  const handleDeleteTripConfirm = () => {
+  const handleDeleteTripConfirm = async () => {
     if (!deleteTripId) return;
     if (trips.length <= 1) {
       notify('error', 'Cần giữ lại ít nhất một chuyến đi trong hệ thống.');
       setDeleteTripId(null);
       return;
+    }
+    try {
+      await deleteTripApi(deleteTripId);
+    } catch {
+      // ignore offline error
     }
     const remaining = trips.filter((t) => t.id !== deleteTripId);
     setTrips(remaining);
