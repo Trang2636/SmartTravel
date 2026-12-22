@@ -1,0 +1,343 @@
+import { useState } from 'react';
+import { Check, MapPin, X } from 'lucide-react';
+import { ConfirmModal } from './components/ConfirmModal';
+import { Layout } from './components/Layout';
+import { ToastContainer } from './components/Toast';
+import {
+  INITIAL_EXPENSES,
+  INITIAL_FAVORITES,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_TRIPS,
+  INITIAL_USER,
+} from './data/mockData';
+import { AuthPage } from './pages/AuthPage';
+import { CreateTripPage } from './pages/CreateTripPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ExpensesPage } from './pages/ExpensesPage';
+import { FavoritesPage } from './pages/FavoritesPage';
+import { ItineraryPage } from './pages/ItineraryPage';
+import { MembersPage } from './pages/MembersPage';
+import { SavedTripsPage } from './pages/SavedTripsPage';
+import { SettingsPage } from './pages/SettingsPage';
+import type {
+  Expense,
+  FavoritePlace,
+  NavTab,
+  NotificationItem,
+  ToastMessage,
+  Trip,
+  UserProfile,
+} from './types/travel';
+
+export function App() {
+  const [showAuth, setShowAuth] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [trips, setTrips] = useState<Trip[]>(INITIAL_TRIPS);
+  const [activeTripId, setActiveTripId] = useState<string>(INITIAL_TRIPS[0].id);
+  const [expenses, setExpenses] = useState<Expense[]>(INITIAL_EXPENSES);
+  const [favorites, setFavorites] = useState<FavoritePlace[]>(INITIAL_FAVORITES);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Quick prefill for Create Trip from Destination Cards
+  const [quickDest, setQuickDest] = useState<string | undefined>(undefined);
+  const [quickBudget, setQuickBudget] = useState<number | undefined>(undefined);
+
+  // Invitation Modal
+  const [inviteModalNotif, setInviteModalNotif] = useState<NotificationItem | null>(null);
+
+  // Delete Trip Confirm
+  const [deleteTripId, setDeleteTripId] = useState<string | null>(null);
+
+  const activeTrip = trips.find((t) => t.id === activeTripId) || trips[0];
+
+  const notify = (type: ToastMessage['type'], message: string) => {
+    const id = `toast-${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, type, message }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  };
+
+  const handleUpdateTrip = (updated: Trip) => {
+    setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  };
+
+  const handleCreateTrip = (newTrip: Trip) => {
+    setTrips((prev) => [newTrip, ...prev]);
+    setActiveTripId(newTrip.id);
+    setQuickDest(undefined);
+    setQuickBudget(undefined);
+    setActiveTab('itinerary');
+    notify('success', `AI đã tạo xong lịch trình cho "${newTrip.title}"!`);
+  };
+
+  const handleOpenTrip = (tripId: string, targetTab: NavTab = 'itinerary') => {
+    setActiveTripId(tripId);
+    setActiveTab(targetTab);
+  };
+
+  const handleArchiveTrip = (tripId: string) => {
+    setTrips((prev) =>
+      prev.map((t) => (t.id === tripId ? { ...t, status: 'Đã lưu trữ' } : t))
+    );
+    notify('info', 'Đã chuyển chuyến đi vào mục Đã lưu trữ.');
+  };
+
+  const handleDeleteTripConfirm = () => {
+    if (!deleteTripId) return;
+    if (trips.length <= 1) {
+      notify('error', 'Cần giữ lại ít nhất một chuyến đi trong hệ thống.');
+      setDeleteTripId(null);
+      return;
+    }
+    const remaining = trips.filter((t) => t.id !== deleteTripId);
+    setTrips(remaining);
+    if (activeTripId === deleteTripId) {
+      setActiveTripId(remaining[0].id);
+    }
+    setDeleteTripId(null);
+    notify('info', 'Đã xóa chuyến đi.');
+  };
+
+  const handleAddFavoriteToTrip = (place: FavoritePlace) => {
+    const newAct = {
+      id: `act-fav-${Date.now()}`,
+      day: 1,
+      time: '16:00 - 17:30',
+      title: place.name,
+      description: place.description,
+      cost: place.estimatedCost,
+      travelDuration: '15 phút di chuyển',
+      category: 'Tham quan' as const,
+      lng: activeTrip.centerLng + 0.005,
+      lat: activeTrip.centerLat - 0.004,
+      address: place.location,
+    };
+    handleUpdateTrip({
+      ...activeTrip,
+      activities: [...activeTrip.activities, newAct],
+    });
+    notify('success', `Đã thêm "${place.name}" vào Ngày 1 của ${activeTrip.title}.`);
+  };
+
+  if (showAuth) {
+    return (
+      <>
+        <AuthPage
+          initialMode={authMode}
+          onAuthSuccess={({ name, email, isNewUser }) => {
+            setUser((prev) => ({ ...prev, name, email }));
+            setShowAuth(false);
+            setActiveTab('dashboard');
+            notify(
+              'success',
+              isNewUser
+                ? `Chào mừng ${name}! Tài khoản đã được tạo thành công.`
+                : `Đăng nhập thành công. Xin chào ${name}!`
+            );
+          }}
+          onContinueAsGuest={() => setShowAuth(false)}
+          onNotify={notify}
+        />
+        <ToastContainer
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Layout
+        activeTab={activeTab}
+        onSelectTab={(tab) => {
+          if (tab === 'create') {
+            setQuickDest(undefined);
+            setQuickBudget(undefined);
+          }
+          setActiveTab(tab);
+        }}
+        trips={trips}
+        activeTrip={activeTrip}
+        onSelectActiveTrip={(id) => {
+          setActiveTripId(id);
+          notify('info', 'Đã chuyển chuyến đi hiện tại.');
+        }}
+        user={user}
+        notifications={notifications}
+        onMarkAllNotificationsRead={() =>
+          setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+        }
+        onOpenInvitePreview={(n) => setInviteModalNotif(n)}
+        onGoToAuth={(mode = 'login') => {
+          setAuthMode(mode);
+          setShowAuth(true);
+        }}
+      >
+        {activeTab === 'dashboard' && (
+          <DashboardPage
+            user={user}
+            trips={trips}
+            notifications={notifications}
+            onNavigate={setActiveTab}
+            onOpenTrip={handleOpenTrip}
+            onOpenInvitePreview={(n) => setInviteModalNotif(n)}
+            onStartQuickTrip={(dest, est) => {
+              setQuickDest(dest);
+              setQuickBudget(est * 3);
+              setActiveTab('create');
+            }}
+          />
+        )}
+
+        {activeTab === 'create' && (
+          <CreateTripPage
+            initialDestination={quickDest}
+            initialBudget={quickBudget}
+            onCreateTrip={handleCreateTrip}
+          />
+        )}
+
+        {activeTab === 'itinerary' && (
+          <ItineraryPage
+            trip={activeTrip}
+            onUpdateTrip={handleUpdateTrip}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'members' && (
+          <MembersPage
+            trip={activeTrip}
+            onUpdateTrip={handleUpdateTrip}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'expenses' && (
+          <ExpensesPage
+            trip={activeTrip}
+            expenses={expenses}
+            onAddExpense={(exp) => setExpenses((prev) => [exp, ...prev])}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'trips' && (
+          <SavedTripsPage
+            trips={trips}
+            onOpenTrip={handleOpenTrip}
+            onCreateNew={() => setActiveTab('create')}
+            onArchiveTrip={handleArchiveTrip}
+            onDeleteTrip={(id) => setDeleteTripId(id)}
+          />
+        )}
+
+        {activeTab === 'favorites' && (
+          <FavoritesPage
+            favorites={favorites}
+            onRemoveFavorite={(id) => {
+              setFavorites((prev) => prev.filter((f) => f.id !== id));
+              notify('info', 'Đã xóa khỏi Địa điểm yêu thích.');
+            }}
+            onAddToActiveTrip={handleAddFavoriteToTrip}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsPage
+            user={user}
+            onUpdateUser={setUser}
+            onLogout={() => {
+              setAuthMode('login');
+              setShowAuth(true);
+              notify('info', 'Bạn đã đăng xuất.');
+            }}
+            onNotify={notify}
+          />
+        )}
+      </Layout>
+
+      {/* Invitation Acceptance Modal */}
+      {inviteModalNotif && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between">
+              <span className="rounded-full bg-[#FDF2F8] px-3 py-1 text-xs font-semibold text-[#EC4899]">
+                Lời mời tham gia chuyến đi
+              </span>
+              <button
+                onClick={() => setInviteModalNotif(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <h3 className="mt-3 text-lg font-bold text-[#0F172A]">
+              {inviteModalNotif.tripName || 'Phú Quốc 3N2Đ — Nghỉ dưỡng biển xanh'}
+            </h3>
+            <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#EC4899]">
+              <MapPin className="h-3.5 w-3.5" />
+              {inviteModalNotif.destination || 'Phú Quốc, Kiên Giang'}
+            </p>
+            <p className="mt-3 text-sm text-slate-600">
+              <strong>{inviteModalNotif.senderName || 'Lê Chi'}</strong> đã mời bạn tham gia lập kế
+              hoạch và quản lý chi tiêu cùng nhóm.
+            </p>
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => {
+                  setNotifications((prev) =>
+                    prev.map((n) =>
+                      n.id === inviteModalNotif.id ? { ...n, unread: false } : n
+                    )
+                  );
+                  setInviteModalNotif(null);
+                  notify('success', 'Bạn đã chấp nhận lời mời tham gia chuyến đi!');
+                }}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#EC4899] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#DB2777]"
+              >
+                <Check className="h-4 w-4" />
+                <span>Chấp nhận lời mời</span>
+              </button>
+              <button
+                onClick={() => {
+                  setNotifications((prev) =>
+                    prev.filter((n) => n.id !== inviteModalNotif.id)
+                  );
+                  setInviteModalNotif(null);
+                  notify('info', 'Đã từ chối lời mời.');
+                }}
+                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Từ chối lời mời
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Trip Confirm Modal */}
+      <ConfirmModal
+        open={Boolean(deleteTripId)}
+        title="Xóa chuyến đi?"
+        description="Hành động này sẽ xóa vĩnh viễn chuyến đi và lịch trình liên quan. Bạn có chắc chắn muốn tiếp tục?"
+        confirmLabel="Xóa chuyến đi"
+        danger
+        onConfirm={handleDeleteTripConfirm}
+        onCancel={() => setDeleteTripId(null)}
+      />
+
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+    </>
+  );
+}
+
+export default App;
