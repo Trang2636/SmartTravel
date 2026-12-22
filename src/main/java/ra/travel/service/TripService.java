@@ -102,6 +102,41 @@ public class TripService {
     }
 
     @Transactional
+    public TripResponse updateTrip(Long id, TripRequest request) {
+        if (request.endDate().isBefore(request.startDate())) {
+            throw new IllegalArgumentException("Ngày kết thúc không được trước ngày khởi hành");
+        }
+        TripEntity entity = tripRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + id));
+
+        entity.setTitle(request.title().trim());
+        entity.setDestination(request.destination().trim());
+        entity.setStartDate(request.startDate());
+        entity.setEndDate(request.endDate());
+        entity.setMemberCount(request.memberCount());
+        entity.setTotalBudget(request.totalBudget());
+        if (request.status() != null && !request.status().isBlank()) {
+            entity.setStatus(request.status().trim());
+        }
+        if (request.accommodationBudget() != null) {
+            entity.setAccommodationBudget(request.accommodationBudget());
+        }
+        if (request.foodBudget() != null) {
+            entity.setFoodBudget(request.foodBudget());
+        }
+        if (request.transportBudget() != null) {
+            entity.setTransportBudget(request.transportBudget());
+        }
+        if (request.activitiesBudget() != null) {
+            entity.setActivitiesBudget(request.activitiesBudget());
+        }
+        if (request.preferences() != null) {
+            entity.setPreferences(new ArrayList<>(request.preferences()));
+        }
+        return toResponse(tripRepository.save(entity));
+    }
+
+    @Transactional
     public void deleteTrip(Long id) {
         if (!tripRepository.existsById(id)) {
             throw new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + id);

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -41,6 +42,13 @@ public class TripController {
     public ResponseEntity<TripResponse> createTrip(@Valid @RequestBody TripRequest request) {
         TripResponse created = tripService.createTrip(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PutMapping("/{id}")
+    public TripResponse updateTrip(
+            @PathVariable Long id,
+            @Valid @RequestBody TripRequest request) {
+        return tripService.updateTrip(id, request);
     }
 
     @PatchMapping("/{id}/status")

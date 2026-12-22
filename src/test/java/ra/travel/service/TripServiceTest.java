@@ -97,6 +97,30 @@ class TripServiceTest {
         );
 
         TripResponse created = tripService.createTrip(request);
+        TripResponse updated = tripService.updateTrip(
+                created.id(),
+                new TripRequest(
+                        "Phú Quốc 4N3Đ (Cập nhật)",
+                        "Phú Quốc, Kiên Giang",
+                        LocalDate.of(2026, 7, 1),
+                        LocalDate.of(2026, 7, 4),
+                        5,
+                        25000000L,
+                        "Sắp diễn ra",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        List.of("Nghỉ dưỡng", "Ẩm thực")
+                )
+        );
+        assertThat(updated.title()).isEqualTo("Phú Quốc 4N3Đ (Cập nhật)");
+        assertThat(updated.memberCount()).isEqualTo(5);
+        assertThat(updated.totalBudget()).isEqualTo(25000000L);
+
         TripResponse archived = tripService.updateTripStatus(created.id(), "Đã lưu trữ");
         assertThat(archived.status()).isEqualTo("Đã lưu trữ");
 

@@ -23,6 +23,7 @@ import {
   createTripApi,
   deleteTripApi,
   fetchTripsApi,
+  updateTripApi,
   updateTripStatusApi,
 } from './services/tripService';
 import type {
@@ -87,8 +88,13 @@ export function App() {
     }, 3500);
   };
 
-  const handleUpdateTrip = (updated: Trip) => {
+  const handleUpdateTrip = async (updated: Trip) => {
     setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    try {
+      await updateTripApi(updated.id, updated);
+    } catch {
+      // Keep local update if backend is offline
+    }
   };
 
   const handleCreateTrip = async (newTrip: Trip) => {
