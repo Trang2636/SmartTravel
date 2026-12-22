@@ -15,6 +15,13 @@ import {
   Wallet,
 } from 'lucide-react';
 
+import {
+  loginApi,
+  registerApi,
+  resendVerificationApi,
+  verifyEmailApi,
+} from '../services/authService';
+
 interface AuthPageProps {
   initialMode?: 'login' | 'register';
   onAuthSuccess: (payload: { name: string; email: string; isNewUser: boolean }) => void;
@@ -58,29 +65,57 @@ export function AuthPage({
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  const sendOtpToEmail = (targetEmail: string) => {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setOtpDigits(['', '', '', '', '', '']);
-    setResendSeconds(60);
-    onNotify('success', `Đã gửi mã xác nhận 6 chữ số tới ${targetEmail}.`);
-    setTimeout(() => otpRefs.current[0]?.focus(), 50);
+  const sendOtpToEmail = async (targetEmail: string, isResend = false) => {
+    try {
+      const res = isResend
+        ? await resendVerificationApi(targetEmail)
+        : await registerApi(regName.trim(), targetEmail, regPassword);
+      setGeneratedOtp(res.debugOtpCode ?? '');
+      setOtpDigits(['', '', '', '', '', '']);
+      setResendSeconds(60);
+      onNotify('success', res.message);
+      setTimeout(() => otpRefs.current[0]?.focus(), 50);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg && !msg.includes('Failed to fetch')) {
+        onNotify('error', msg);
+        return false;
+      }
+      // Fallback local demo mode when backend is offline
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      setGeneratedOtp(code);
+      setOtpDigits(['', '', '', '', '', '']);
+      setResendSeconds(60);
+      onNotify('success', `Đã gửi mã xác nhận 6 chữ số tới ${targetEmail}.`);
+      setTimeout(() => otpRefs.current[0]?.focus(), 50);
+    }
+    return true;
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginEmail.trim() || !loginPassword.trim()) {
       onNotify('error', 'Vui lòng nhập đầy đủ email và mật khẩu.');
       return;
     }
-    const derivedName =
-      loginEmail.toLowerCase() === 'nguyen.an@example.com'
-        ? 'Nguyễn An'
-        : loginEmail.split('@')[0];
-    onAuthSuccess({ name: derivedName, email: loginEmail.trim(), isNewUser: false });
+    try {
+      const user = await loginApi(loginEmail.trim(), loginPassword);
+      onAuthSuccess({ name: user.name, email: user.email, isNewUser: false });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg && !msg.includes('Failed to fetch')) {
+        onNotify('error', msg);
+        return;
+      }
+      const derivedName =
+        loginEmail.toLowerCase() === 'nguyen.an@example.com'
+          ? 'Nguyễn An'
+          : loginEmail.split('@')[0];
+      onAuthSuccess({ name: derivedName, email: loginEmail.trim(), isNewUser: false });
+    }
   };
 
-  const handleRegisterFormSubmit = (e: React.FormEvent) => {
+  const handleRegisterFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!regName.trim() || !regEmail.trim() || !regPassword.trim()) {
       onNotify('error', 'Vui lòng điền đầy đủ họ tên, email và mật khẩu.');
@@ -98,8 +133,10 @@ export function AuthPage({
       onNotify('error', 'Vui lòng đồng ý với điều khoản sử dụng.');
       return;
     }
-    setRegStep('verify');
-    sendOtpToEmail(regEmail.trim());
+    const ok = await sendOtpToEmail(regEmail.trim(), false);
+    if (ok) {
+      setRegStep('verify');
+    }
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -131,18 +168,28 @@ export function AuthPage({
     otpRefs.current[focusIdx]?.focus();
   };
 
-  const handleVerifyOtpSubmit = (e: React.FormEvent) => {
+  const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const entered = otpDigits.join('');
     if (entered.length < 6) {
       onNotify('error', 'Vui lòng nhập đủ 6 chữ số mã xác nhận.');
       return;
     }
-    if (entered !== generatedOtp) {
-      onNotify('error', 'Mã xác nhận không đúng. Vui lòng kiểm tra lại email.');
-      return;
+    try {
+      const verified = await verifyEmailApi(regEmail.trim(), entered);
+      onAuthSuccess({ name: verified.name, email: verified.email, isNewUser: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg && !msg.includes('Failed to fetch')) {
+        onNotify('error', msg);
+        return;
+      }
+      if (entered !== generatedOtp) {
+        onNotify('error', 'Mã xác nhận không đúng. Vui lòng kiểm tra lại email.');
+        return;
+      }
+      onAuthSuccess({ name: regName.trim(), email: regEmail.trim(), isNewUser: true });
     }
-    onAuthSuccess({ name: regName.trim(), email: regEmail.trim(), isNewUser: true });
   };
 
   return (
@@ -547,7 +594,7 @@ export function AuthPage({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => sendOtpToEmail(regEmail.trim())}
+                      onClick={() => sendOtpToEmail(regEmail.trim(), true)}
                       className="inline-flex items-center gap-1 font-semibold text-[#EC4899] hover:underline"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
