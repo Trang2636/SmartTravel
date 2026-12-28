@@ -19,6 +19,7 @@ import { ItineraryPage } from './pages/ItineraryPage';
 import { MembersPage } from './pages/MembersPage';
 import { SavedTripsPage } from './pages/SavedTripsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { createExpenseApi, fetchExpensesApi } from './services/expenseService';
 import { saveUserPreferencesApi } from './services/userService';
 import {
   acceptInvitationApi,
@@ -111,6 +112,25 @@ export function App() {
   }, []);
 
   const activeTrip = trips.find((t) => t.id === activeTripId) || trips[0];
+
+  useEffect(() => {
+    if (!/^\d+$/.test(activeTripId)) return;
+    let active = true;
+    fetchExpensesApi(activeTripId)
+      .then((remoteExpenses) => {
+        if (!active) return;
+        setExpenses((prev) => [
+          ...remoteExpenses,
+          ...prev.filter((e) => e.tripId !== activeTripId),
+        ]);
+      })
+      .catch(() => {
+        // Keep local expenses when backend is offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTripId]);
 
   const notify = (type: ToastMessage['type'], message: string) => {
     const id = `toast-${Date.now()}-${Math.random()}`;
@@ -306,7 +326,14 @@ export function App() {
           <ExpensesPage
             trip={activeTrip}
             expenses={expenses}
-            onAddExpense={(exp) => setExpenses((prev) => [exp, ...prev])}
+            onAddExpense={async (exp) => {
+              try {
+                const saved = await createExpenseApi(activeTrip.id, exp);
+                setExpenses((prev) => [saved ?? exp, ...prev]);
+              } catch {
+                setExpenses((prev) => [exp, ...prev]);
+              }
+            }}
             onNotify={notify}
           />
         )}
