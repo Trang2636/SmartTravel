@@ -10,12 +10,18 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ra.travel.dto.InvitationDtos.InvitationDetailsResponse;
 import ra.travel.dto.InvitationDtos.InvitationResponse;
+import ra.travel.dto.InvitationDtos.TripMemberResponse;
 import ra.travel.entity.InvitationTokenEntity;
 import ra.travel.entity.TripEntity;
+import ra.travel.entity.TripMemberEntity;
+import ra.travel.entity.UserEntity;
 import ra.travel.exception.ResourceNotFoundException;
 import ra.travel.repository.InvitationTokenRepository;
+import ra.travel.repository.TripMemberRepository;
 import ra.travel.repository.TripRepository;
+import ra.travel.repository.UserRepository;
 
 @Service
 public class InvitationTokenService {
@@ -24,16 +30,22 @@ public class InvitationTokenService {
 
     private final InvitationTokenRepository invitationRepository;
     private final TripRepository tripRepository;
+    private final TripMemberRepository memberRepository;
+    private final UserRepository userRepository;
     private final MailService mailService;
     private final String frontendBaseUrl;
 
     public InvitationTokenService(
             InvitationTokenRepository invitationRepository,
             TripRepository tripRepository,
+            TripMemberRepository memberRepository,
+            UserRepository userRepository,
             MailService mailService,
             @Value("${app.cors.allowed-origins:http://localhost:5173}") String frontendBaseUrl) {
         this.invitationRepository = invitationRepository;
         this.tripRepository = tripRepository;
+        this.memberRepository = memberRepository;
+        this.userRepository = userRepository;
         this.mailService = mailService;
         this.frontendBaseUrl = frontendBaseUrl.split(",")[0].trim();
     }
@@ -141,6 +153,103 @@ public class InvitationTokenService {
         }
         existing.setStatus("REVOKED");
         return toResponse(invitationRepository.save(existing));
+    }
+
+    @Transactional(readOnly = true)
+    public InvitationDetailsResponse getInvitationDetails(String token) {
+        InvitationTokenEntity inv = invitationRepository.findByToken(token)
+                .orElseThrow(() -> new ResourceNotFoundException("Liên kết lời mời không tồn tại."));
+        TripEntity trip = tripRepository.findById(inv.getTripId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi."));
+        String effectiveStatus = inv.getStatus();
+        if ("PENDING".equals(effectiveStatus) && Instant.now().isAfter(inv.getExpiresAt())) {
+            effectiveStatus = "EXPIRED";
+        }
+        return new InvitationDetailsResponse(
+                inv.getToken(),
+                trip.getId(),
+                trip.getTitle(),
+                trip.getDestination(),
+                inv.getInviterEmail(),
+                inv.getInviteeEmail(),
+                effectiveStatus,
+                inv.getExpiresAt()
+        );
+    }
+
+    @Transactional
+    public TripMemberResponse acceptInvitation(String token, String actorEmail) {
+        if (actorEmail == null || actorEmail.isBlank()) {
+            throw new IllegalArgumentException("Vui lòng đăng nhập bằng email được mời trước khi chấp nhận.");
+        }
+        String normalizedActor = actorEmail.trim().toLowerCase();
+        UserEntity actor = userRepository.findByEmailIgnoreCase(normalizedActor)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Tài khoản " + normalizedActor + " chưa đăng ký hoặc chưa xác minh email."
+                ));
+
+        InvitationTokenEntity inv = validateForAcceptance(token, actor.getEmail(), actor.isEmailVerified());
+        inv.setStatus("ACCEPTED");
+        invitationRepository.save(inv);
+
+        TripMemberEntity member = memberRepository
+                .findByTripIdAndEmailIgnoreCase(inv.getTripId(), actor.getEmail())
+                .orElseGet(TripMemberEntity::new);
+        member.setTripId(inv.getTripId());
+        member.setName(actor.getName());
+        member.setEmail(actor.getEmail());
+        member.setRole("Thành viên");
+        member.setStatus("Đã tham gia");
+        TripMemberEntity saved = memberRepository.save(member);
+        return toMemberResponse(saved);
+    }
+
+    @Transactional
+    public InvitationResponse declineInvitation(String token, String actorEmail) {
+        InvitationTokenEntity inv = invitationRepository.findByToken(token)
+                .orElseThrow(() -> new ResourceNotFoundException("Liên kết lời mời không tồn tại."));
+        if (actorEmail == null || !inv.getInviteeEmail().equalsIgnoreCase(actorEmail.trim())) {
+            throw new IllegalArgumentException("Email đăng nhập không khớp với email được mời.");
+        }
+        if (!"PENDING".equals(inv.getStatus())) {
+            throw new IllegalArgumentException("Lời mời này không còn ở trạng thái chờ xử lý.");
+        }
+        inv.setStatus("DECLINED");
+        return toResponse(invitationRepository.save(inv));
+    }
+
+    @Transactional(readOnly = true)
+    public List<TripMemberResponse> listMembers(Long tripId) {
+        if (!tripRepository.existsById(tripId)) {
+            throw new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId);
+        }
+        return memberRepository.findByTripIdOrderByJoinedAtAsc(tripId)
+                .stream()
+                .map(this::toMemberResponse)
+                .toList();
+    }
+
+    @Transactional
+    public void removeMember(Long tripId, Long memberId) {
+        TripMemberEntity member = memberRepository.findById(memberId)
+                .filter(m -> m.getTripId().equals(tripId))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thành viên."));
+        if ("Chủ chuyến đi".equals(member.getRole())) {
+            throw new IllegalArgumentException("Không thể xóa chủ chuyến đi.");
+        }
+        memberRepository.delete(member);
+    }
+
+    private TripMemberResponse toMemberResponse(TripMemberEntity m) {
+        return new TripMemberResponse(
+                m.getId(),
+                m.getTripId(),
+                m.getName(),
+                m.getEmail(),
+                m.getAvatar(),
+                m.getRole(),
+                m.getStatus()
+        );
     }
 
     @Transactional(readOnly = true)

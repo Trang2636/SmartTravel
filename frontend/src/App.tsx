@@ -21,6 +21,11 @@ import { SavedTripsPage } from './pages/SavedTripsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { saveUserPreferencesApi } from './services/userService';
 import {
+  acceptInvitationApi,
+  declineInvitationApi,
+  getInvitationDetailsApi,
+} from './services/invitationService';
+import {
   createTripApi,
   deleteTripApi,
   fetchTripsApi,
@@ -55,9 +60,35 @@ export function App() {
 
   // Invitation Modal
   const [inviteModalNotif, setInviteModalNotif] = useState<NotificationItem | null>(null);
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(null);
 
   // Delete Trip Confirm
   const [deleteTripId, setDeleteTripId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('inviteToken');
+    if (token) {
+      setPendingInviteToken(token);
+      getInvitationDetailsApi(token)
+        .then((details) => {
+          setInviteModalNotif({
+            id: `invite-${token}`,
+            title: `Lời mời từ ${details.inviterEmail}`,
+            description: `Mời bạn (${details.inviteeEmail}) tham gia chuyến đi.`,
+            time: 'Mới nhận',
+            unread: true,
+            type: 'invite',
+            tripName: details.tripTitle,
+            senderName: details.inviterEmail,
+            destination: details.destination,
+          });
+        })
+        .catch(() => {
+          notify('error', 'Liên kết lời mời không hợp lệ hoặc đã hết hạn.');
+        });
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -350,7 +381,18 @@ export function App() {
             </p>
             <div className="mt-6 flex gap-3">
               <button
-                onClick={() => {
+                onClick={async () => {
+                  if (pendingInviteToken) {
+                    try {
+                      await acceptInvitationApi(pendingInviteToken, user.email);
+                      setPendingInviteToken(null);
+                      window.history.replaceState({}, '', window.location.pathname);
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : 'Không thể chấp nhận lời mời.';
+                      notify('error', msg);
+                      return;
+                    }
+                  }
                   setNotifications((prev) =>
                     prev.map((n) =>
                       n.id === inviteModalNotif.id ? { ...n, unread: false } : n
@@ -365,7 +407,18 @@ export function App() {
                 <span>Chấp nhận lời mời</span>
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
+                  if (pendingInviteToken) {
+                    try {
+                      await declineInvitationApi(pendingInviteToken, user.email);
+                      setPendingInviteToken(null);
+                      window.history.replaceState({}, '', window.location.pathname);
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : 'Không thể từ chối lời mời.';
+                      notify('error', msg);
+                      return;
+                    }
+                  }
                   setNotifications((prev) =>
                     prev.filter((n) => n.id !== inviteModalNotif.id)
                   );

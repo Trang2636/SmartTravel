@@ -33,4 +33,25 @@ public class InvitationDtos {
             @Email(message = "Email người thực hiện không hợp lệ")
             String actorEmail
     ) {}
+
+    public record InvitationDetailsResponse(
+            String token,
+            Long tripId,
+            String tripTitle,
+            String destination,
+            String inviterEmail,
+            String inviteeEmail,
+            String status,
+            Instant expiresAt
+    ) {}
+
+    public record TripMemberResponse(
+            Long id,
+            Long tripId,
+            String name,
+            String email,
+            String avatar,
+            String role,
+            String status
+    ) {}
 }
