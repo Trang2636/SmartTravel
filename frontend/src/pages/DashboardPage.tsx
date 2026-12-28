@@ -123,7 +123,17 @@ export function DashboardPage({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {activeTrips.slice(0, 4).map((trip) => {
+            {activeTrips.length === 0 ? (
+              <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                <p className="text-base font-semibold text-[#0F172A]">
+                  Bạn chưa có chuyến đi nào
+                </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Hãy nhấn &quot;Tạo lịch trình mới&quot; hoặc chọn một điểm đến gợi ý bên dưới để bắt đầu.
+                </p>
+              </div>
+            ) : (
+              activeTrips.slice(0, 4).map((trip) => {
               const spent = trip.activities.reduce((s, a) => s + a.cost, 0);
               const pct = Math.min(100, Math.round((spent / Math.max(1, trip.totalBudget)) * 100));
               return (
@@ -180,7 +190,8 @@ export function DashboardPage({
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </div>
 

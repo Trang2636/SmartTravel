@@ -24,11 +24,18 @@ public class TripService {
     }
 
     @Transactional(readOnly = true)
-    public List<TripResponse> getAllTrips() {
-        return tripRepository.findAllByOrderByCreatedAtDesc()
-                .stream()
+    public List<TripResponse> getAllTrips(String ownerEmail) {
+        List<TripEntity> list = (ownerEmail != null && !ownerEmail.isBlank())
+                ? tripRepository.findByOwnerEmailIgnoreCaseOrderByCreatedAtDesc(ownerEmail.trim().toLowerCase())
+                : tripRepository.findAllByOrderByCreatedAtDesc();
+        return list.stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TripResponse> getAllTrips() {
+        return getAllTrips(null);
     }
 
     @Transactional(readOnly = true)
@@ -47,6 +54,9 @@ public class TripService {
         TripEntity entity = new TripEntity();
         entity.setTitle(request.title().trim());
         entity.setDestination(request.destination().trim());
+        if (request.ownerEmail() != null && !request.ownerEmail().isBlank()) {
+            entity.setOwnerEmail(request.ownerEmail().trim().toLowerCase());
+        }
         entity.setStartDate(request.startDate());
         entity.setEndDate(request.endDate());
         entity.setMemberCount(request.memberCount());

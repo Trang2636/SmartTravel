@@ -44,12 +44,13 @@ function mapDtoToTrip(dto: TripResponseDto): Trip {
   };
 }
 
-export async function fetchTripsApi(): Promise<Trip[]> {
-  const list = await apiFetch<TripResponseDto[]>('/api/trips');
+export async function fetchTripsApi(ownerEmail?: string): Promise<Trip[]> {
+  const query = ownerEmail ? `?ownerEmail=${encodeURIComponent(ownerEmail)}` : '';
+  const list = await apiFetch<TripResponseDto[]>(`/api/trips${query}`);
   return list.map(mapDtoToTrip);
 }
 
-export async function createTripApi(trip: Trip): Promise<Trip> {
+export async function createTripApi(trip: Trip, ownerEmail?: string): Promise<Trip> {
   const payload = {
     title: trip.title,
     destination: trip.destination,
@@ -66,6 +67,7 @@ export async function createTripApi(trip: Trip): Promise<Trip> {
     transportBudget: trip.budgetBreakdown.transport,
     activitiesBudget: trip.budgetBreakdown.activities,
     preferences: trip.preferences,
+    ownerEmail: ownerEmail ?? null,
   };
 
   const created = await apiFetch<TripResponseDto>('/api/trips', {

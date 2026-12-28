@@ -35,5 +35,30 @@ public record TripRequest(
         Long foodBudget,
         Long transportBudget,
         Long activitiesBudget,
-        List<String> preferences
-) {}
+        List<String> preferences,
+        String ownerEmail
+) {
+    public TripRequest(
+            String title,
+            String destination,
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer memberCount,
+            Long totalBudget,
+            String status,
+            String image,
+            Double centerLng,
+            Double centerLat,
+            Long accommodationBudget,
+            Long foodBudget,
+            Long transportBudget,
+            Long activitiesBudget,
+            List<String> preferences) {
+        this(
+                title, destination, startDate, endDate, memberCount, totalBudget,
+                status, image, centerLng, centerLat,
+                accommodationBudget, foodBudget, transportBudget, activitiesBudget,
+                preferences, null
+        );
+    }
+}

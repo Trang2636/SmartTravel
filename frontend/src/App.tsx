@@ -45,6 +45,7 @@ import type {
 } from './types/travel';
 
 export function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -93,26 +94,25 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     let active = true;
-    fetchTripsApi()
+    fetchTripsApi(user.email)
       .then((remoteTrips) => {
-        if (!active || remoteTrips.length === 0) return;
-        setTrips((prev) => {
-          const remoteIds = new Set(remoteTrips.map((t) => t.id));
-          const merged = [...remoteTrips, ...prev.filter((t) => !remoteIds.has(t.id))];
-          return merged;
-        });
-        setActiveTripId(remoteTrips[0].id);
+        if (!active) return;
+        setTrips(remoteTrips);
+        setActiveTripId(remoteTrips[0]?.id ?? '');
       })
       .catch(() => {
-        // Keep local sample trips when backend is offline
+        if (!active) return;
+        setTrips([]);
+        setActiveTripId('');
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAuthenticated, user.email]);
 
-  const activeTrip = trips.find((t) => t.id === activeTripId) || trips[0];
+  const activeTrip = trips.find((t) => t.id === activeTripId) || trips[0] || null;
 
   useEffect(() => {
     if (!/^\d+$/.test(activeTripId)) return;
@@ -162,7 +162,7 @@ export function App() {
 
   const handleCreateTrip = async (newTrip: Trip) => {
     try {
-      const saved = await createTripApi(newTrip);
+      const saved = await createTripApi(newTrip, isAuthenticated ? user.email : undefined);
       let finalTrip = saved;
       try {
         const aiResult = await generateItineraryApi(saved.id, {
@@ -234,6 +234,10 @@ export function App() {
   };
 
   const handleAddFavoriteToTrip = (place: FavoritePlace) => {
+    if (!activeTrip) {
+      notify('error', 'Bạn cần tạo một chuyến đi trước khi thêm địa điểm.');
+      return;
+    }
     const newAct = {
       id: `act-fav-${Date.now()}`,
       day: 1,
@@ -261,6 +265,12 @@ export function App() {
           initialMode={authMode}
           onAuthSuccess={({ name, email, isNewUser }) => {
             setUser((prev) => ({ ...prev, name, email }));
+            setIsAuthenticated(true);
+            setTrips([]);
+            setActiveTripId('');
+            setExpenses([]);
+            setFavorites([]);
+            setNotifications([]);
             setShowAuth(false);
             setActiveTab('dashboard');
             notify(
@@ -333,37 +343,79 @@ export function App() {
           />
         )}
 
-        {activeTab === 'itinerary' && (
-          <ItineraryPage
-            trip={activeTrip}
-            onUpdateTrip={handleUpdateTrip}
-            onNotify={notify}
-          />
-        )}
+        {activeTab === 'itinerary' &&
+          (activeTrip ? (
+            <ItineraryPage
+              trip={activeTrip}
+              onUpdateTrip={handleUpdateTrip}
+              onNotify={notify}
+            />
+          ) : (
+            <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="text-base font-bold text-[#0F172A]">Bạn chưa có chuyến đi nào</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Hãy tạo chuyến đi đầu tiên để xem lịch trình AI và bản đồ tương tác.
+              </p>
+              <button
+                onClick={() => setActiveTab('create')}
+                className="mt-4 rounded-xl bg-[#EC4899] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#DB2777]"
+              >
+                Tạo chuyến đi mới
+              </button>
+            </div>
+          ))}
 
-        {activeTab === 'members' && (
-          <MembersPage
-            trip={activeTrip}
-            onUpdateTrip={handleUpdateTrip}
-            onNotify={notify}
-          />
-        )}
+        {activeTab === 'members' &&
+          (activeTrip ? (
+            <MembersPage
+              trip={activeTrip}
+              onUpdateTrip={handleUpdateTrip}
+              onNotify={notify}
+            />
+          ) : (
+            <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="text-base font-bold text-[#0F172A]">Bạn chưa có chuyến đi nào</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Tạo một chuyến đi trước để mời bạn bè tham gia qua email.
+              </p>
+              <button
+                onClick={() => setActiveTab('create')}
+                className="mt-4 rounded-xl bg-[#EC4899] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#DB2777]"
+              >
+                Tạo chuyến đi mới
+              </button>
+            </div>
+          ))}
 
-        {activeTab === 'expenses' && (
-          <ExpensesPage
-            trip={activeTrip}
-            expenses={expenses}
-            onAddExpense={async (exp) => {
-              try {
-                const saved = await createExpenseApi(activeTrip.id, exp);
-                setExpenses((prev) => [saved ?? exp, ...prev]);
-              } catch {
-                setExpenses((prev) => [exp, ...prev]);
-              }
-            }}
-            onNotify={notify}
-          />
-        )}
+        {activeTab === 'expenses' &&
+          (activeTrip ? (
+            <ExpensesPage
+              trip={activeTrip}
+              expenses={expenses}
+              onAddExpense={async (exp) => {
+                try {
+                  const saved = await createExpenseApi(activeTrip.id, exp);
+                  setExpenses((prev) => [saved ?? exp, ...prev]);
+                } catch {
+                  setExpenses((prev) => [exp, ...prev]);
+                }
+              }}
+              onNotify={notify}
+            />
+          ) : (
+            <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="text-base font-bold text-[#0F172A]">Bạn chưa có chuyến đi nào</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Tạo một chuyến đi trước để ghi nhận chi tiêu và tính toán công nợ.
+              </p>
+              <button
+                onClick={() => setActiveTab('create')}
+                className="mt-4 rounded-xl bg-[#EC4899] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#DB2777]"
+              >
+                Tạo chuyến đi mới
+              </button>
+            </div>
+          ))}
 
         {activeTab === 'trips' && (
           <SavedTripsPage
@@ -392,12 +444,18 @@ export function App() {
             onUpdateUser={async (updatedUser) => {
               setUser(updatedUser);
               try {
-                await saveUserPreferencesApi(updatedUser, activeTrip.preferences);
+                await saveUserPreferencesApi(updatedUser, activeTrip?.preferences ?? []);
               } catch {
                 // Keep local state when backend is offline
               }
             }}
             onLogout={() => {
+              setIsAuthenticated(false);
+              setTrips(INITIAL_TRIPS);
+              setActiveTripId(INITIAL_TRIPS[0].id);
+              setExpenses(INITIAL_EXPENSES);
+              setFavorites(INITIAL_FAVORITES);
+              setNotifications(INITIAL_NOTIFICATIONS);
               setAuthMode('login');
               setShowAuth(true);
               notify('info', 'Bạn đã đăng xuất.');

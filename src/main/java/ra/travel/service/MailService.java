@@ -62,13 +62,20 @@ public class MailService {
 
     private void sendOrLog(String to, String subject, String body) {
         if (mailEnabled && mailSender != null) {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom(fromAddress);
-            message.setTo(to);
-            message.setSubject(subject);
-            message.setText(body);
-            mailSender.send(message);
-            log.info("Đã gửi email tới {} với tiêu đề: {}", to, subject);
+            try {
+                SimpleMailMessage message = new SimpleMailMessage();
+                message.setFrom(fromAddress);
+                message.setTo(to);
+                message.setSubject(subject);
+                message.setText(body);
+                mailSender.send(message);
+                log.info("Đã gửi email tới {} với tiêu đề: {}", to, subject);
+            } catch (Exception ex) {
+                log.error("Lỗi gửi email SMTP tới {}: {}", to, ex.getMessage());
+                throw new IllegalArgumentException(
+                        "Không thể gửi email xác nhận. Vui lòng kiểm tra cấu hình SMTP (MAIL_USERNAME / MAIL_PASSWORD)."
+                );
+            }
         } else {
             log.info("[MAIL-TEST-MODE] Gửi tới: {} | Tiêu đề: {}\n{}", to, subject, body);
         }

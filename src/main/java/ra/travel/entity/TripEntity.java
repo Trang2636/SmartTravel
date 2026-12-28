@@ -31,6 +31,9 @@ public class TripEntity {
     @Column(nullable = false, length = 180)
     private String destination;
 
+    @Column(length = 180)
+    private String ownerEmail;
+
     @Column(nullable = false)
     private LocalDate startDate;
 
@@ -88,6 +91,9 @@ public class TripEntity {
 
     public String getDestination() { return destination; }
     public void setDestination(String destination) { this.destination = destination; }
+
+    public String getOwnerEmail() { return ownerEmail; }
+    public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
 
     public LocalDate getStartDate() { return startDate; }
     public void setStartDate(LocalDate startDate) { this.startDate = startDate; }

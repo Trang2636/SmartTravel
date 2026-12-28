@@ -6,4 +6,5 @@ import ra.travel.entity.TripEntity;
 
 public interface TripRepository extends JpaRepository<TripEntity, Long> {
     List<TripEntity> findAllByOrderByCreatedAtDesc();
+    List<TripEntity> findByOwnerEmailIgnoreCaseOrderByCreatedAtDesc(String ownerEmail);
 }

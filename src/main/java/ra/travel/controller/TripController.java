@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ra.travel.dto.BudgetAndPreferenceDtos.UpdateBudgetRequest;
 import ra.travel.dto.BudgetAndPreferenceDtos.UpdatePreferencesRequest;
@@ -31,8 +32,8 @@ public class TripController {
     }
 
     @GetMapping
-    public List<TripResponse> getAllTrips() {
-        return tripService.getAllTrips();
+    public List<TripResponse> getAllTrips(@RequestParam(required = false) String ownerEmail) {
+        return tripService.getAllTrips(ownerEmail);
     }
 
     @GetMapping("/{id}")

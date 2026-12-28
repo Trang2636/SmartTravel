@@ -23,7 +23,7 @@ interface LayoutProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   trips: Trip[];
-  activeTrip: Trip;
+  activeTrip: Trip | null;
   onSelectActiveTrip: (tripId: string) => void;
   user: UserProfile;
   notifications: NotificationItem[];
@@ -258,19 +258,23 @@ export function Layout({
               <span className="hidden text-xs font-medium text-slate-500 sm:inline">
                 Chuyến đi hiện tại:
               </span>
-              <select
-                value={activeTrip.id}
-                onChange={(e) => onSelectActiveTrip(e.target.value)}
-                className="max-w-[180px] truncate bg-transparent text-xs font-semibold text-[#0F172A] focus:outline-none sm:max-w-[260px]"
-              >
-                {trips
-                  .filter((t) => t.status !== 'Đã lưu trữ')
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title} ({formatDateVN(t.startDate)} – {formatDateVN(t.endDate)})
-                    </option>
-                  ))}
-              </select>
+              {activeTrip ? (
+                <select
+                  value={activeTrip.id}
+                  onChange={(e) => onSelectActiveTrip(e.target.value)}
+                  className="max-w-[180px] truncate bg-transparent text-xs font-semibold text-[#0F172A] focus:outline-none sm:max-w-[260px]"
+                >
+                  {trips
+                    .filter((t) => t.status !== 'Đã lưu trữ')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({formatDateVN(t.startDate)} – {formatDateVN(t.endDate)})
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <span className="text-xs font-semibold text-slate-500">Chưa có chuyến đi</span>
+              )}
             </div>
           </div>
 
