@@ -35,4 +35,23 @@ public class ItineraryDtos {
             String source,
             List<ActivityDto> activities
     ) {}
+
+    public record AiEditRequest(
+            @jakarta.validation.constraints.NotBlank(message = "Yêu cầu chỉnh sửa không được để trống")
+            String instruction
+    ) {}
+
+    public record AiEditProposalResponse(
+            String explanation,
+            String previewTitle,
+            long budgetDelta,
+            long proposedTotalBudget,
+            List<ActivityDto> proposedActivities,
+            String source
+    ) {}
+
+    public record SaveItineraryRequest(
+            Long totalBudget,
+            List<ActivityDto> activities
+    ) {}
 }

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { ItineraryMap } from '../components/ItineraryMap';
+import { proposeAiEditApi, saveItineraryApi } from '../services/itineraryService';
 import type { Activity, Trip } from '../types/travel';
 import { formatDateVN, formatVND } from '../utils/format';
 
@@ -273,7 +274,7 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
     };
   };
 
-  const handleSendPrompt = (promptOverride?: string) => {
+  const handleSendPrompt = async (promptOverride?: string) => {
     const text = (promptOverride ?? chatInput).trim();
     if (!text || isAiTyping) return;
 
@@ -287,20 +288,52 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
     setRightPanel('ai');
     setIsAiTyping(true);
 
+    try {
+      const apiProposal = await proposeAiEditApi(trip.id, text);
+      if (apiProposal) {
+        const aiMsg: ChatMessage = {
+          id: `ai-${Date.now()}`,
+          sender: 'ai',
+          text: apiProposal.explanation,
+          proposal: {
+            summary: apiProposal.explanation,
+            budgetDelta: apiProposal.budgetDelta,
+            previewTitle: apiProposal.previewTitle,
+            status: 'pending',
+            apply: (cur) => ({
+              ...cur,
+              totalBudget: apiProposal.proposedTotalBudget,
+              activities: apiProposal.proposedActivities,
+            }),
+          },
+        };
+        setMessages((prev) => [...prev, aiMsg]);
+        setIsAiTyping(false);
+        return;
+      }
+    } catch {
+      // Fallback to local assistant if backend unavailable
+    }
+
     setTimeout(() => {
       const aiMsg = buildAiProposal(text);
       setMessages((prev) => [...prev, aiMsg]);
       setIsAiTyping(false);
-    }, 850);
+    }, 600);
   };
 
-  const handleProposalDecision = (msgId: string, decision: 'accepted' | 'rejected') => {
+  const handleProposalDecision = async (msgId: string, decision: 'accepted' | 'rejected') => {
     const target = messages.find((m) => m.id === msgId);
     if (!target?.proposal || target.proposal.status !== 'pending') return;
 
     if (decision === 'accepted') {
       const updated = target.proposal.apply(trip);
       onUpdateTrip(updated);
+      try {
+        await saveItineraryApi(updated.id, updated.totalBudget, updated.activities);
+      } catch {
+        // Ignore offline save error
+      }
       onNotify('success', 'Đã áp dụng thay đổi từ Trợ lý AI vào lịch trình.');
     } else {
       onNotify('info', 'Đã từ chối đề xuất thay đổi.');

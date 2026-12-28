@@ -16,8 +16,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ra.travel.dto.ItineraryDtos.ActivityDto;
+import ra.travel.dto.ItineraryDtos.AiEditProposalResponse;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryRequest;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryResponse;
+import ra.travel.dto.ItineraryDtos.SaveItineraryRequest;
 import ra.travel.entity.ItineraryActivityEntity;
 import ra.travel.entity.TripEntity;
 import ra.travel.exception.ResourceNotFoundException;
@@ -106,6 +108,216 @@ public class AiItineraryService {
                 tripId,
                 source,
                 saved.stream().map(this::toDto).toList()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public AiEditProposalResponse proposeNaturalLanguageEdit(Long tripId, String instruction) {
+        TripEntity trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId));
+
+        List<ItineraryActivityEntity> current = activityRepository
+                .findByTripIdOrderByDayNumberAscSortOrderAsc(tripId);
+        List<ActivityDto> currentDtos = current.stream().map(this::toDto).toList();
+        long currentActivityCost = currentDtos.stream().mapToLong(ActivityDto::cost).sum();
+
+        if (!apiKey.isBlank()) {
+            try {
+                AiEditProposalResponse geminiProposal = callGeminiEditApi(trip, currentDtos, instruction, currentActivityCost);
+                if (geminiProposal != null) {
+                    return geminiProposal;
+                }
+            } catch (Exception ex) {
+                log.warn("Không gọi được Gemini API cho chỉnh sửa ngôn ngữ tự nhiên: {}", ex.getMessage());
+            }
+        }
+
+        return buildFallbackEditProposal(trip, currentDtos, instruction, currentActivityCost);
+    }
+
+    @Transactional
+    public List<ActivityDto> replaceItinerary(Long tripId, SaveItineraryRequest request) {
+        TripEntity trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId));
+
+        if (request.totalBudget() != null && request.totalBudget() >= 0) {
+            trip.setTotalBudget(request.totalBudget());
+            tripRepository.save(trip);
+        }
+
+        activityRepository.deleteByTripId(tripId);
+        List<ItineraryActivityEntity> toSave = new ArrayList<>();
+        int order = 1;
+        if (request.activities() != null) {
+            for (ActivityDto dto : request.activities()) {
+                ItineraryActivityEntity e = new ItineraryActivityEntity();
+                e.setTripId(tripId);
+                e.setDayNumber(Math.max(1, dto.day()));
+                e.setTimeRange(dto.time() != null ? dto.time() : "09:00 - 11:00");
+                e.setTitle(dto.title() != null ? dto.title() : "Hoạt động");
+                e.setDescription(dto.description() != null ? dto.description() : "");
+                e.setCost(Math.max(0L, dto.cost()));
+                e.setTravelDuration(dto.travelDuration());
+                e.setCategory(dto.category() != null ? dto.category() : "Tham quan");
+                e.setLng(dto.lng() != 0 ? dto.lng() : trip.getCenterLng());
+                e.setLat(dto.lat() != 0 ? dto.lat() : trip.getCenterLat());
+                e.setAddress(dto.address() != null ? dto.address() : trip.getDestination());
+                e.setSortOrder(order++);
+                toSave.add(e);
+            }
+        }
+        return activityRepository.saveAll(toSave).stream().map(this::toDto).toList();
+    }
+
+    private AiEditProposalResponse callGeminiEditApi(
+            TripEntity trip,
+            List<ActivityDto> currentDtos,
+            String instruction,
+            long currentActivityCost) throws Exception {
+
+        String currentJson = objectMapper.writeValueAsString(currentDtos);
+        String prompt = """
+                Người dùng muốn chỉnh sửa lịch trình chuyến đi "%s" (%s, tổng ngân sách hiện tại %d VND) với yêu cầu:
+                "%s"
+                Lịch trình hiện tại (JSON): %s
+
+                CHỈ trả về một JSON object (không markdown) với các trường:
+                - explanation (tiếng Việt giải thích ngắn gọn thay đổi)
+                - previewTitle (tóm tắt 1 dòng thay đổi và tác động chi phí)
+                - proposedTotalBudget (số nguyên VND, giữ nguyên %d nếu không yêu cầu đổi tổng ngân sách)
+                - activities (mảng JSON các hoạt động sau chỉnh sửa, mỗi phần tử có: day, time, title, description, cost, travelDuration, category, lng, lat, address).
+                """.formatted(trip.getTitle(), trip.getDestination(), trip.getTotalBudget(), instruction, currentJson, trip.getTotalBudget());
+
+        String requestBody = objectMapper.writeValueAsString(Map.of(
+                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                "generationConfig", Map.of("responseMimeType", "application/json")
+        ));
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(endpoint + "/" + model + ":generateContent"))
+                .timeout(Duration.ofSeconds(30))
+                .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IllegalStateException("Gemini API HTTP " + response.statusCode());
+        }
+
+        JsonNode root = objectMapper.readTree(response.body());
+        String rawText = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+        if (rawText.isBlank()) return null;
+
+        JsonNode obj = objectMapper.readTree(rawText.replaceAll("(?s)```json|```", "").trim());
+        JsonNode arr = obj.path("activities");
+        if (!arr.isArray()) return null;
+
+        List<ActivityDto> proposed = new ArrayList<>();
+        int order = 1;
+        for (JsonNode node : arr) {
+            proposed.add(new ActivityDto(
+                    null,
+                    trip.getId(),
+                    Math.max(1, node.path("day").asInt(1)),
+                    node.path("time").asText("09:00 - 11:00"),
+                    node.path("title").asText("Hoạt động"),
+                    node.path("description").asText(""),
+                    Math.max(0L, node.path("cost").asLong(0L)),
+                    node.path("travelDuration").asText("15 phút di chuyển"),
+                    node.path("category").asText("Tham quan"),
+                    node.path("lng").asDouble(trip.getCenterLng()),
+                    node.path("lat").asDouble(trip.getCenterLat()),
+                    node.path("address").asText(trip.getDestination()),
+                    order++
+            ));
+        }
+
+        long newCost = proposed.stream().mapToLong(ActivityDto::cost).sum();
+        long proposedTotal = obj.path("proposedTotalBudget").asLong(trip.getTotalBudget());
+        return new AiEditProposalResponse(
+                obj.path("explanation").asText("Đã cập nhật lịch trình theo yêu cầu."),
+                obj.path("previewTitle").asText("Lịch trình đề xuất mới"),
+                newCost - currentActivityCost,
+                proposedTotal,
+                proposed,
+                "GEMINI_AI"
+        );
+    }
+
+    private AiEditProposalResponse buildFallbackEditProposal(
+            TripEntity trip,
+            List<ActivityDto> currentDtos,
+            String instruction,
+            long currentActivityCost) {
+
+        String lower = instruction.toLowerCase();
+        List<ActivityDto> updated = new ArrayList<>();
+
+        if (lower.contains("5 triệu") || lower.contains("giảm ngân sách")) {
+            for (ActivityDto a : currentDtos) {
+                updated.add(new ActivityDto(
+                        a.id(), a.tripId(), a.day(), a.time(), a.title(), a.description(),
+                        Math.round(a.cost() * 0.45), a.travelDuration(), a.category(),
+                        a.lng(), a.lat(), a.address(), a.sortOrder()
+                ));
+            }
+            long newCost = updated.stream().mapToLong(ActivityDto::cost).sum();
+            return new AiEditProposalResponse(
+                    "Đã cân đối lại chi phí các hoạt động để phù hợp mức ngân sách 5.000.000 ₫.",
+                    "Ngân sách mới: 5.000.000 ₫ • Tối ưu chi phí hoạt động",
+                    newCost - currentActivityCost,
+                    5000000L,
+                    updated,
+                    "LOCAL_FALLBACK"
+            );
+        }
+
+        if (lower.contains("nhà hàng") || lower.contains("bữa trưa")) {
+            boolean replaced = false;
+            for (ActivityDto a : currentDtos) {
+                if (!replaced && "Ẩm thực".equals(a.category())) {
+                    replaced = true;
+                    updated.add(new ActivityDto(
+                            a.id(), a.tripId(), a.day(), a.time(),
+                            "Quán Cơm Niêu Hương Việt (Đặc sản địa phương)",
+                            "Cơm niêu nóng hổi chuẩn vị địa phương, giá hợp lý cho cả nhóm.",
+                            Math.max(150000L, Math.round(a.cost() * 0.65)),
+                            a.travelDuration(), a.category(), a.lng(), a.lat(), a.address(), a.sortOrder()
+                    ));
+                } else {
+                    updated.add(a);
+                }
+            }
+            long newCost = updated.stream().mapToLong(ActivityDto::cost).sum();
+            return new AiEditProposalResponse(
+                    "Đã đề xuất thay thế bằng quán ăn địa phương có chi phí tiết kiệm hơn.",
+                    "Quán Cơm Niêu Hương Việt — tối ưu chi phí ăn uống",
+                    newCost - currentActivityCost,
+                    trip.getTotalBudget(),
+                    updated,
+                    "LOCAL_FALLBACK"
+            );
+        }
+
+        updated.addAll(currentDtos);
+        int lastDay = currentDtos.stream().mapToInt(ActivityDto::day).max().orElse(1);
+        updated.add(new ActivityDto(
+                null, trip.getId(), lastDay, "14:00 - 16:00",
+                "Điểm tham quan bổ sung tại " + trip.getDestination().split(",")[0],
+                "Hoạt động được bổ sung theo yêu cầu ngôn ngữ tự nhiên của bạn.",
+                180000L, "15 phút di chuyển", "Tham quan",
+                trip.getCenterLng() + 0.008, trip.getCenterLat() + 0.004,
+                trip.getDestination(), updated.size() + 1
+        ));
+        return new AiEditProposalResponse(
+                "Đã bổ sung thêm một điểm tham quan vào Ngày " + lastDay + " của lịch trình.",
+                "Ngày " + lastDay + ": Điểm tham quan bổ sung (+180.000 ₫)",
+                180000L,
+                trip.getTotalBudget(),
+                updated,
+                "LOCAL_FALLBACK"
         );
     }
 
