@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ra.travel.dto.BudgetAndPreferenceDtos.UpdateBudgetRequest;
+import ra.travel.dto.BudgetAndPreferenceDtos.UpdatePreferencesRequest;
 import ra.travel.dto.TripRequest;
 import ra.travel.dto.TripResponse;
 import ra.travel.service.TripService;
@@ -56,6 +58,20 @@ public class TripController {
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
         return tripService.updateTripStatus(id, body.get("status"));
+    }
+
+    @PatchMapping("/{id}/budget")
+    public TripResponse updateTripBudget(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateBudgetRequest request) {
+        return tripService.updateTripBudget(id, request);
+    }
+
+    @PutMapping("/{id}/preferences")
+    public TripResponse updateTripPreferences(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdatePreferencesRequest request) {
+        return tripService.updateTripPreferences(id, request.preferences());
     }
 
     @DeleteMapping("/{id}")

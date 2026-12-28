@@ -120,6 +120,37 @@ export async function updateTripStatusApi(id: string, status: TripStatus): Promi
   });
 }
 
+export async function updateTripBudgetApi(
+  id: string,
+  totalBudget: number,
+  breakdown: Trip['budgetBreakdown']
+): Promise<Trip | null> {
+  if (!/^\d+$/.test(id)) return null;
+  const updated = await apiFetch<TripResponseDto>(`/api/trips/${id}/budget`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      totalBudget,
+      accommodation: breakdown.accommodation,
+      food: breakdown.food,
+      transport: breakdown.transport,
+      activities: breakdown.activities,
+    }),
+  });
+  return mapDtoToTrip(updated);
+}
+
+export async function updateTripPreferencesApi(
+  id: string,
+  preferences: string[]
+): Promise<Trip | null> {
+  if (!/^\d+$/.test(id)) return null;
+  const updated = await apiFetch<TripResponseDto>(`/api/trips/${id}/preferences`, {
+    method: 'PUT',
+    body: JSON.stringify({ preferences }),
+  });
+  return mapDtoToTrip(updated);
+}
+
 export async function deleteTripApi(id: string): Promise<void> {
   if (!/^\d+$/.test(id)) return;
   await apiFetch(`/api/trips/${id}`, {

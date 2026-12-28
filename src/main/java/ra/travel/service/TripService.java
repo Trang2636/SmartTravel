@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ra.travel.dto.BudgetAndPreferenceDtos.UpdateBudgetRequest;
 import ra.travel.dto.TripRequest;
 import ra.travel.dto.TripResponse;
 import ra.travel.entity.TripEntity;
@@ -98,6 +99,36 @@ public class TripService {
         TripEntity entity = tripRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + id));
         entity.setStatus(status.trim());
+        return toResponse(tripRepository.save(entity));
+    }
+
+    @Transactional
+    public TripResponse updateTripBudget(Long id, UpdateBudgetRequest request) {
+        TripEntity entity = tripRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + id));
+
+        long total = request.totalBudget();
+        entity.setTotalBudget(total);
+        entity.setAccommodationBudget(
+                request.accommodation() != null ? request.accommodation() : Math.round(total * 0.35)
+        );
+        entity.setFoodBudget(
+                request.food() != null ? request.food() : Math.round(total * 0.28)
+        );
+        entity.setTransportBudget(
+                request.transport() != null ? request.transport() : Math.round(total * 0.22)
+        );
+        entity.setActivitiesBudget(
+                request.activities() != null ? request.activities() : Math.round(total * 0.15)
+        );
+        return toResponse(tripRepository.save(entity));
+    }
+
+    @Transactional
+    public TripResponse updateTripPreferences(Long id, List<String> preferences) {
+        TripEntity entity = tripRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + id));
+        entity.setPreferences(preferences != null ? new ArrayList<>(preferences) : new ArrayList<>());
         return toResponse(tripRepository.save(entity));
     }
 

@@ -19,6 +19,7 @@ import { ItineraryPage } from './pages/ItineraryPage';
 import { MembersPage } from './pages/MembersPage';
 import { SavedTripsPage } from './pages/SavedTripsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { saveUserPreferencesApi } from './services/userService';
 import {
   createTripApi,
   deleteTripApi,
@@ -303,7 +304,14 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsPage
             user={user}
-            onUpdateUser={setUser}
+            onUpdateUser={async (updatedUser) => {
+              setUser(updatedUser);
+              try {
+                await saveUserPreferencesApi(updatedUser, activeTrip.preferences);
+              } catch {
+                // Keep local state when backend is offline
+              }
+            }}
             onLogout={() => {
               setAuthMode('login');
               setShowAuth(true);
