@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Activity } from '../types/travel';
 import { formatVND } from '../utils/format';
@@ -11,6 +11,8 @@ interface ItineraryMapProps {
   centerLat: number;
 }
 
+const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+
 export function ItineraryMap({
   activities,
   selectedActivityId,
@@ -21,19 +23,30 @@ export function ItineraryMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const [mapError, setMapError] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
+    setMapError(false);
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: 'https://tiles.openfreemap.org/styles/liberty',
-      center: [centerLng, centerLat],
-      zoom: 12.5,
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: OPENFREEMAP_STYLE,
+        center: [centerLng, centerLat],
+        zoom: 12.5,
+      });
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    mapRef.current = map;
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      map.on('error', () => {
+        // Keep map usable even if a tile request fails transiently
+      });
+      mapRef.current = map;
+    } catch {
+      setMapError(true);
+      return;
+    }
 
     return () => {
       markersRef.current.forEach((m) => m.remove());
@@ -50,8 +63,16 @@ export function ItineraryMap({
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
+    if (activities.length === 0) {
+      map.flyTo({ center: [centerLng, centerLat], zoom: 12, duration: 400 });
+      return;
+    }
+
+    const bounds = new maplibregl.LngLatBounds();
+
     activities.forEach((act, idx) => {
       const isSelected = act.id === selectedActivityId;
+      bounds.extend([act.lng, act.lat]);
 
       const el = document.createElement('button');
       el.type = 'button';
@@ -87,13 +108,28 @@ export function ItineraryMap({
 
       markersRef.current.push(marker);
     });
-  }, [activities, selectedActivityId, onSelectActivity]);
+
+    if (!selectedActivityId || !activities.some((a) => a.id === selectedActivityId)) {
+      if (activities.length === 1) {
+        map.flyTo({ center: [activities[0].lng, activities[0].lat], zoom: 13, duration: 500 });
+      } else {
+        map.fitBounds(bounds, { padding: 55, maxZoom: 14, duration: 500 });
+      }
+    }
+  }, [activities, selectedActivityId, onSelectActivity, centerLng, centerLat]);
 
   return (
     <div className="relative h-full min-h-[360px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-      <div ref={containerRef} className="h-full w-full" />
+      {mapError ? (
+        <div className="flex h-full flex-col items-center justify-center p-6 text-center text-xs text-slate-500">
+          <p className="font-semibold text-[#0F172A]">Không thể khởi tạo bản đồ WebGL</p>
+          <p className="mt-1">Vui lòng kiểm tra trình duyệt có hỗ trợ WebGL và kết nối OpenFreeMap.</p>
+        </div>
+      ) : (
+        <div ref={containerRef} className="h-full w-full" />
+      )}
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm backdrop-blur-sm">
-        Bản đồ MapLibre GL JS • OpenFreeMap
+        MapLibre GL JS • OpenFreeMap (hiển thị vị trí, không định tuyến/geocoding)
       </div>
     </div>
   );

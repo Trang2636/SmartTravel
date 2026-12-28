@@ -45,6 +45,8 @@ class TripServiceTest {
         assertThat(created.title()).isEqualTo("Khám phá Đà Lạt mùa hè");
         assertThat(created.status()).isEqualTo("Đang lập kế hoạch");
         assertThat(created.preferences()).containsExactly("Thiên nhiên", "Ẩm thực");
+        assertThat(created.centerLng()).isEqualTo(108.4410);
+        assertThat(created.centerLat()).isEqualTo(11.9410);
 
         TripResponse fetched = tripService.getTripById(created.id());
         assertThat(fetched.destination()).isEqualTo("Đà Lạt, Lâm Đồng");

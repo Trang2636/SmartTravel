@@ -71,8 +71,16 @@ public class TripService {
                         ? request.image().trim()
                         : DEFAULT_TRIP_IMAGE
         );
-        entity.setCenterLng(request.centerLng() != null ? request.centerLng() : 108.441);
-        entity.setCenterLat(request.centerLat() != null ? request.centerLat() : 11.941);
+        entity.setCenterLng(
+                request.centerLng() != null
+                        ? request.centerLng()
+                        : resolveDefaultLng(request.destination())
+        );
+        entity.setCenterLat(
+                request.centerLat() != null
+                        ? request.centerLat()
+                        : resolveDefaultLat(request.destination())
+        );
         entity.setAccommodationBudget(
                 request.accommodationBudget() != null
                         ? request.accommodationBudget()
@@ -208,5 +216,33 @@ public class TripService {
                 e.getCreatedAt(),
                 e.getUpdatedAt()
         );
+    }
+
+    private double resolveDefaultLng(String destination) {
+        if (destination == null) return 108.441;
+        String d = destination.toLowerCase();
+        if (d.contains("phú quốc") || d.contains("phu quoc")) return 103.9840;
+        if (d.contains("hội an") || d.contains("hoi an")) return 108.3380;
+        if (d.contains("đà nẵng") || d.contains("da nang")) return 108.2022;
+        if (d.contains("ninh bình") || d.contains("ninh binh")) return 105.9745;
+        if (d.contains("sa pa") || d.contains("sapa")) return 103.8438;
+        if (d.contains("nha trang")) return 109.1967;
+        if (d.contains("hà nội") || d.contains("ha noi")) return 105.8342;
+        if (d.contains("hồ chí minh") || d.contains("sài gòn")) return 106.6297;
+        return 108.4410; // Đà Lạt default
+    }
+
+    private double resolveDefaultLat(String destination) {
+        if (destination == null) return 11.941;
+        String d = destination.toLowerCase();
+        if (d.contains("phú quốc") || d.contains("phu quoc")) return 10.2899;
+        if (d.contains("hội an") || d.contains("hoi an")) return 15.8801;
+        if (d.contains("đà nẵng") || d.contains("da nang")) return 16.0544;
+        if (d.contains("ninh bình") || d.contains("ninh binh")) return 20.2506;
+        if (d.contains("sa pa") || d.contains("sapa")) return 22.3364;
+        if (d.contains("nha trang")) return 12.2388;
+        if (d.contains("hà nội") || d.contains("ha noi")) return 21.0278;
+        if (d.contains("hồ chí minh") || d.contains("sài gòn")) return 10.8231;
+        return 11.9410; // Đà Lạt default
     }
 }
