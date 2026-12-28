@@ -20,6 +20,7 @@ import { MembersPage } from './pages/MembersPage';
 import { SavedTripsPage } from './pages/SavedTripsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { createExpenseApi, fetchExpensesApi } from './services/expenseService';
+import { fetchItineraryApi, generateItineraryApi } from './services/itineraryService';
 import { saveUserPreferencesApi } from './services/userService';
 import {
   acceptInvitationApi,
@@ -127,6 +128,16 @@ export function App() {
       .catch(() => {
         // Keep local expenses when backend is offline
       });
+    fetchItineraryApi(activeTripId)
+      .then((remoteActivities) => {
+        if (!active || remoteActivities.length === 0) return;
+        setTrips((prev) =>
+          prev.map((t) => (t.id === activeTripId ? { ...t, activities: remoteActivities } : t))
+        );
+      })
+      .catch(() => {
+        // Keep local activities when backend is offline
+      });
     return () => {
       active = false;
     };
@@ -152,12 +163,28 @@ export function App() {
   const handleCreateTrip = async (newTrip: Trip) => {
     try {
       const saved = await createTripApi(newTrip);
-      setTrips((prev) => [saved, ...prev]);
-      setActiveTripId(saved.id);
+      let finalTrip = saved;
+      try {
+        const aiResult = await generateItineraryApi(saved.id, {
+          destination: saved.destination,
+          startDate: saved.startDate,
+          endDate: saved.endDate,
+          totalBudget: saved.totalBudget,
+          memberCount: saved.members.length || 1,
+          preferences: saved.preferences,
+        });
+        if (aiResult && aiResult.activities.length > 0) {
+          finalTrip = { ...saved, activities: aiResult.activities };
+        }
+      } catch {
+        // Keep fallback activities if AI endpoint unavailable
+      }
+      setTrips((prev) => [finalTrip, ...prev]);
+      setActiveTripId(finalTrip.id);
       setQuickDest(undefined);
       setQuickBudget(undefined);
       setActiveTab('itinerary');
-      notify('success', `Đã lưu chuyến đi "${saved.title}" lên hệ thống!`);
+      notify('success', `Đã tạo và lưu lịch trình AI cho "${finalTrip.title}"!`);
     } catch {
       setTrips((prev) => [newTrip, ...prev]);
       setActiveTripId(newTrip.id);
