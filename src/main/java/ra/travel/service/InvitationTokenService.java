@@ -2,12 +2,20 @@ package ra.travel.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ra.travel.dto.InvitationDtos.InvitationResponse;
 import ra.travel.entity.InvitationTokenEntity;
+import ra.travel.entity.TripEntity;
 import ra.travel.exception.ResourceNotFoundException;
 import ra.travel.repository.InvitationTokenRepository;
+import ra.travel.repository.TripRepository;
 
 @Service
 public class InvitationTokenService {
@@ -15,9 +23,19 @@ public class InvitationTokenService {
     public static final Duration INVITATION_TTL = Duration.ofDays(7);
 
     private final InvitationTokenRepository invitationRepository;
+    private final TripRepository tripRepository;
+    private final MailService mailService;
+    private final String frontendBaseUrl;
 
-    public InvitationTokenService(InvitationTokenRepository invitationRepository) {
+    public InvitationTokenService(
+            InvitationTokenRepository invitationRepository,
+            TripRepository tripRepository,
+            MailService mailService,
+            @Value("${app.cors.allowed-origins:http://localhost:5173}") String frontendBaseUrl) {
         this.invitationRepository = invitationRepository;
+        this.tripRepository = tripRepository;
+        this.mailService = mailService;
+        this.frontendBaseUrl = frontendBaseUrl.split(",")[0].trim();
     }
 
     @Transactional
@@ -33,6 +51,96 @@ public class InvitationTokenService {
         entity.setStatus("PENDING");
         entity.setExpiresAt(Instant.now().plus(INVITATION_TTL));
         return invitationRepository.save(entity);
+    }
+
+    @Transactional
+    public List<InvitationResponse> sendInvitations(Long tripId, String inviterEmail, List<String> emails) {
+        TripEntity trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId));
+
+        String normalizedInviter = inviterEmail.trim().toLowerCase();
+        Set<String> uniqueEmails = new LinkedHashSet<>();
+        for (String raw : emails) {
+            if (raw != null && !raw.isBlank()) {
+                String clean = raw.trim().toLowerCase();
+                if (!clean.equals(normalizedInviter)) {
+                    uniqueEmails.add(clean);
+                }
+            }
+        }
+        if (uniqueEmails.isEmpty()) {
+            throw new IllegalArgumentException("Không có email hợp lệ để gửi lời mời.");
+        }
+
+        List<InvitationResponse> results = new ArrayList<>();
+        for (String invitee : uniqueEmails) {
+            invitationRepository
+                    .findTopByTripIdAndInviteeEmailIgnoreCaseOrderByCreatedAtDesc(tripId, invitee)
+                    .ifPresent(existing -> {
+                        if ("PENDING".equals(existing.getStatus())) {
+                            existing.setStatus("REVOKED");
+                            invitationRepository.save(existing);
+                        }
+                    });
+
+            InvitationTokenEntity created = createInvitationToken(tripId, normalizedInviter, invitee);
+            String inviteLink = frontendBaseUrl + "/?inviteToken=" + created.getToken();
+            mailService.sendInvitationEmail(invitee, normalizedInviter, trip.getTitle(), inviteLink);
+            results.add(toResponse(created));
+        }
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvitationResponse> listInvitations(Long tripId) {
+        if (!tripRepository.existsById(tripId)) {
+            throw new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId);
+        }
+        return invitationRepository.findByTripIdOrderByCreatedAtDesc(tripId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public InvitationResponse resendInvitation(Long tripId, Long invitationId, String actorEmail) {
+        TripEntity trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId));
+        InvitationTokenEntity existing = invitationRepository.findById(invitationId)
+                .filter(inv -> inv.getTripId().equals(tripId))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lời mời."));
+
+        if ("ACCEPTED".equals(existing.getStatus())) {
+            throw new IllegalArgumentException("Thành viên này đã tham gia chuyến đi.");
+        }
+        existing.setStatus("REVOKED");
+        invitationRepository.save(existing);
+
+        InvitationTokenEntity fresh = createInvitationToken(
+                tripId,
+                actorEmail != null && !actorEmail.isBlank() ? actorEmail : existing.getInviterEmail(),
+                existing.getInviteeEmail()
+        );
+        String inviteLink = frontendBaseUrl + "/?inviteToken=" + fresh.getToken();
+        mailService.sendInvitationEmail(
+                fresh.getInviteeEmail(),
+                fresh.getInviterEmail(),
+                trip.getTitle(),
+                inviteLink
+        );
+        return toResponse(fresh);
+    }
+
+    @Transactional
+    public InvitationResponse revokeInvitation(Long tripId, Long invitationId) {
+        InvitationTokenEntity existing = invitationRepository.findById(invitationId)
+                .filter(inv -> inv.getTripId().equals(tripId))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lời mời."));
+        if ("ACCEPTED".equals(existing.getStatus())) {
+            throw new IllegalArgumentException("Không thể thu hồi lời mời đã được chấp nhận.");
+        }
+        existing.setStatus("REVOKED");
+        return toResponse(invitationRepository.save(existing));
     }
 
     @Transactional(readOnly = true)
@@ -65,5 +173,22 @@ public class InvitationTokenService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lời mời."));
         invitation.setStatus("REVOKED");
         return invitationRepository.save(invitation);
+    }
+
+    private InvitationResponse toResponse(InvitationTokenEntity e) {
+        String effectiveStatus = e.getStatus();
+        if ("PENDING".equals(effectiveStatus) && Instant.now().isAfter(e.getExpiresAt())) {
+            effectiveStatus = "EXPIRED";
+        }
+        return new InvitationResponse(
+                e.getId(),
+                e.getTripId(),
+                e.getInviterEmail(),
+                e.getInviteeEmail(),
+                e.getToken(),
+                effectiveStatus,
+                e.getExpiresAt(),
+                e.getCreatedAt()
+        );
     }
 }

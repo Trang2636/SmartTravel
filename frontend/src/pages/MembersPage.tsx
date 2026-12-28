@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { sendInvitationsApi } from '../services/invitationService';
 import type { Member, Trip } from '../types/travel';
 
 interface MembersPageProps {
@@ -71,7 +72,21 @@ export function MembersPage({ trip, onUpdateTrip, onNotify }: MembersPageProps) 
     setConfirmInviteOpen(true);
   };
 
-  const handleConfirmSendInvites = () => {
+  const handleConfirmSendInvites = async () => {
+    const ownerEmail =
+      trip.members.find((m) => m.role === 'Chủ chuyến đi')?.email || 'nguyen.an@example.com';
+
+    try {
+      await sendInvitationsApi(trip.id, ownerEmail, pendingEmails);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg && !msg.includes('Failed to fetch')) {
+        setConfirmInviteOpen(false);
+        onNotify('error', msg);
+        return;
+      }
+    }
+
     const newMembers: Member[] = pendingEmails.map((email, idx) => {
       const namePart = email.split('@')[0].replace(/[._]/g, ' ');
       const displayName = namePart
