@@ -26,7 +26,12 @@ import {
 
 interface AuthPageProps {
   initialMode?: 'login' | 'register';
-  onAuthSuccess: (payload: { name: string; email: string; isNewUser: boolean }) => void;
+  onAuthSuccess: (payload: {
+    name: string;
+    email: string;
+    isNewUser: boolean;
+    accessToken?: string;
+  }) => void;
   onContinueAsGuest: () => void;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
@@ -234,7 +239,12 @@ export function AuthPage({
     setIsSubmitting(true);
     try {
       const user = await loginApi(trimmedEmail, loginPassword);
-      onAuthSuccess({ name: user.name, email: user.email, isNewUser: false });
+      onAuthSuccess({
+        name: user.name,
+        email: user.email,
+        isNewUser: false,
+        accessToken: user.accessToken,
+      });
     } catch (err) {
       const msg = extractNetworkOrServerError(err);
       setFormError(msg);
@@ -341,7 +351,12 @@ export function AuthPage({
     setFormError('');
     try {
       const verified = await verifyEmailApi(regEmail.trim(), entered);
-      onAuthSuccess({ name: verified.name, email: verified.email, isNewUser: true });
+      onAuthSuccess({
+        name: verified.name,
+        email: verified.email,
+        isNewUser: true,
+        accessToken: verified.accessToken,
+      });
     } catch (err) {
       const msg = extractNetworkOrServerError(err);
       setFieldErrors({ otp: msg });

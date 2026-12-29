@@ -12,6 +12,7 @@ export interface AuthUserDto {
   name: string;
   email: string;
   emailVerified: boolean;
+  accessToken?: string;
 }
 
 export async function registerApi(

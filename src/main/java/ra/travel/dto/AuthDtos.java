@@ -52,8 +52,13 @@ public class AuthDtos {
             Long id,
             String name,
             String email,
-            boolean emailVerified
-    ) {}
+            boolean emailVerified,
+            String accessToken
+    ) {
+        public AuthUserResponse(Long id, String name, String email, boolean emailVerified) {
+            this(id, name, email, emailVerified, null);
+        }
+    }
 
     public record RegisterResponse(
             String message,

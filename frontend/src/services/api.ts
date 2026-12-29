@@ -1,9 +1,14 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 let currentActorEmail = '';
+let currentAccessToken = '';
 
 export function setApiActorEmail(email: string) {
   currentActorEmail = email;
+}
+
+export function setApiAccessToken(token: string) {
+  currentAccessToken = token;
 }
 
 export class ApiError extends Error {
@@ -19,6 +24,9 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
+  }
+  if (currentAccessToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${currentAccessToken}`);
   }
   if (currentActorEmail && !headers.has('X-Actor-Email')) {
     headers.set('X-Actor-Email', currentActorEmail);

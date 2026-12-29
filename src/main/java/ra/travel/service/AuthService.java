@@ -40,6 +40,7 @@ public class AuthService {
     private final EmailVerificationTokenRepository tokenRepository;
     private final PasswordResetTokenRepository passwordResetRepository;
     private final MailService mailService;
+    private final AuthTokenService authTokenService;
     private final PasswordEncoder passwordEncoder;
     private final boolean mailEnabled;
 
@@ -48,11 +49,13 @@ public class AuthService {
             EmailVerificationTokenRepository tokenRepository,
             PasswordResetTokenRepository passwordResetRepository,
             MailService mailService,
+            AuthTokenService authTokenService,
             @Value("${app.mail.enabled:false}") boolean mailEnabled) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordResetRepository = passwordResetRepository;
         this.mailService = mailService;
+        this.authTokenService = authTokenService;
         this.passwordEncoder = new BCryptPasswordEncoder();
         this.mailEnabled = mailEnabled;
     }
@@ -143,7 +146,13 @@ public class AuthService {
         user.setEmailVerified(true);
         UserEntity saved = userRepository.save(user);
 
-        return new AuthUserResponse(saved.getId(), saved.getName(), saved.getEmail(), saved.isEmailVerified());
+        return new AuthUserResponse(
+                saved.getId(),
+                saved.getName(),
+                saved.getEmail(),
+                saved.isEmailVerified(),
+                authTokenService.issueToken(saved.getEmail())
+        );
     }
 
     @Transactional(readOnly = true)
@@ -159,7 +168,13 @@ public class AuthService {
             throw new IllegalArgumentException("Email chưa được xác minh. Vui lòng xác nhận email trước khi sử dụng chức năng này.");
         }
 
-        return new AuthUserResponse(user.getId(), user.getName(), user.getEmail(), user.isEmailVerified());
+        return new AuthUserResponse(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.isEmailVerified(),
+                authTokenService.issueToken(user.getEmail())
+        );
     }
 
     @Transactional

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ra.travel.dto.ExpenseDtos.CreateExpenseRequest;
 import ra.travel.dto.ExpenseDtos.ExpenseResponse;
+import ra.travel.service.AuthTokenService;
 import ra.travel.service.ExpenseService;
 import ra.travel.service.TripAccessService;
 
@@ -23,10 +24,15 @@ public class ExpenseController {
 
     private final ExpenseService expenseService;
     private final TripAccessService tripAccessService;
+    private final AuthTokenService authTokenService;
 
-    public ExpenseController(ExpenseService expenseService, TripAccessService tripAccessService) {
+    public ExpenseController(
+            ExpenseService expenseService,
+            TripAccessService tripAccessService,
+            AuthTokenService authTokenService) {
         this.expenseService = expenseService;
         this.tripAccessService = tripAccessService;
+        this.authTokenService = authTokenService;
     }
 
     @GetMapping
@@ -37,9 +43,11 @@ public class ExpenseController {
     @PostMapping
     public ResponseEntity<ExpenseResponse> createExpense(
             @PathVariable Long tripId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
             @Valid @RequestBody CreateExpenseRequest request) {
-        tripAccessService.assertCanEditTrip(tripId, actorEmail);
+        String actor = authTokenService.resolveActorEmail(authHeader, actorEmail);
+        tripAccessService.assertCanEditTrip(tripId, actor);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(expenseService.createExpense(tripId, request));
     }
@@ -48,8 +56,10 @@ public class ExpenseController {
     public ResponseEntity<Void> deleteExpense(
             @PathVariable Long tripId,
             @PathVariable Long expenseId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail) {
-        tripAccessService.assertCanEditTrip(tripId, actorEmail);
+        String actor = authTokenService.resolveActorEmail(authHeader, actorEmail);
+        tripAccessService.assertCanEditTrip(tripId, actor);
         expenseService.deleteExpense(tripId, expenseId);
         return ResponseEntity.noContent().build();
     }

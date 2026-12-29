@@ -18,6 +18,7 @@ import ra.travel.dto.ItineraryDtos.GenerateItineraryResponse;
 import ra.travel.dto.ItineraryDtos.ItinerarySummaryResponse;
 import ra.travel.dto.ItineraryDtos.SaveItineraryRequest;
 import ra.travel.service.AiItineraryService;
+import ra.travel.service.AuthTokenService;
 import ra.travel.service.TripAccessService;
 
 @RestController
@@ -26,12 +27,15 @@ public class ItineraryController {
 
     private final AiItineraryService aiItineraryService;
     private final TripAccessService tripAccessService;
+    private final AuthTokenService authTokenService;
 
     public ItineraryController(
             AiItineraryService aiItineraryService,
-            TripAccessService tripAccessService) {
+            TripAccessService tripAccessService,
+            AuthTokenService authTokenService) {
         this.aiItineraryService = aiItineraryService;
         this.tripAccessService = tripAccessService;
+        this.authTokenService = authTokenService;
     }
 
     @GetMapping
@@ -47,27 +51,33 @@ public class ItineraryController {
     @PostMapping("/generate")
     public GenerateItineraryResponse generateItinerary(
             @PathVariable Long tripId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
             @RequestBody(required = false) GenerateItineraryRequest request) {
-        tripAccessService.assertCanEditTrip(tripId, actorEmail);
+        String actor = authTokenService.resolveActorEmail(authHeader, actorEmail);
+        tripAccessService.assertCanEditTrip(tripId, actor);
         return aiItineraryService.generateItinerary(tripId, request);
     }
 
     @PostMapping("/ai-edit")
     public AiEditProposalResponse proposeAiEdit(
             @PathVariable Long tripId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
             @Valid @RequestBody AiEditRequest request) {
-        tripAccessService.assertCanEditTrip(tripId, actorEmail);
+        String actor = authTokenService.resolveActorEmail(authHeader, actorEmail);
+        tripAccessService.assertCanEditTrip(tripId, actor);
         return aiItineraryService.proposeNaturalLanguageEdit(tripId, request.instruction());
     }
 
     @PutMapping
     public List<ActivityDto> saveItinerary(
             @PathVariable Long tripId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
             @RequestBody SaveItineraryRequest request) {
-        tripAccessService.assertCanEditTrip(tripId, actorEmail);
+        String actor = authTokenService.resolveActorEmail(authHeader, actorEmail);
+        tripAccessService.assertCanEditTrip(tripId, actor);
         return aiItineraryService.replaceItinerary(tripId, request);
     }
 }
