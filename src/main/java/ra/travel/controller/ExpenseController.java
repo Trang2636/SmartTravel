@@ -14,8 +14,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ra.travel.dto.ExpenseDtos.CreateExpenseRequest;
 import ra.travel.dto.ExpenseDtos.ExpenseResponse;
+import ra.travel.dto.ExpenseDtos.ExpenseSummaryResponse;
 import ra.travel.service.AuthTokenService;
 import ra.travel.service.ExpenseService;
+import ra.travel.service.ExpenseSettlementService;
 import ra.travel.service.TripAccessService;
 
 @RestController
@@ -23,14 +25,17 @@ import ra.travel.service.TripAccessService;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final ExpenseSettlementService settlementService;
     private final TripAccessService tripAccessService;
     private final AuthTokenService authTokenService;
 
     public ExpenseController(
             ExpenseService expenseService,
+            ExpenseSettlementService settlementService,
             TripAccessService tripAccessService,
             AuthTokenService authTokenService) {
         this.expenseService = expenseService;
+        this.settlementService = settlementService;
         this.tripAccessService = tripAccessService;
         this.authTokenService = authTokenService;
     }
@@ -38,6 +43,11 @@ public class ExpenseController {
     @GetMapping
     public List<ExpenseResponse> listExpenses(@PathVariable Long tripId) {
         return expenseService.listExpenses(tripId);
+    }
+
+    @GetMapping("/summary")
+    public ExpenseSummaryResponse summarizeExpenses(@PathVariable Long tripId) {
+        return settlementService.summarizeTripExpenses(tripId);
     }
 
     @PostMapping

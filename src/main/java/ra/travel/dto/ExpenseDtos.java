@@ -54,4 +54,28 @@ public class ExpenseDtos {
             String note,
             Instant createdAt
     ) {}
+
+    public record MemberBalanceDto(
+            String memberId,
+            long paid,
+            long share,
+            long net
+    ) {}
+
+    public record SettlementSuggestionDto(
+            String id,
+            String fromMemberId,
+            String toMemberId,
+            long amount,
+            boolean paid
+    ) {}
+
+    public record ExpenseSummaryResponse(
+            Long tripId,
+            long totalExpense,
+            long perPersonAverage,
+            int memberCount,
+            List<MemberBalanceDto> balances,
+            List<SettlementSuggestionDto> settlements
+    ) {}
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -10,13 +10,14 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { fetchExpenseSummaryApi, type ExpenseSummaryDto } from '../services/expenseService';
 import type { Expense, ExpenseCategory, SettlementRecord, Trip } from '../types/travel';
 import { calculateBalancesAndSettlements, formatDateVN, formatVND } from '../utils/format';
 
 interface ExpensesPageProps {
   trip: Trip;
   expenses: Expense[];
-  onAddExpense: (exp: Expense) => void;
+  onAddExpense: (exp: Expense) => Promise<void> | void;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
@@ -51,6 +52,8 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
   const [expErrors, setExpErrors] = useState<Record<string, string>>({});
   const [isSubmittingExpense, setIsSubmittingExpense] = useState(false);
 
+  const [remoteSummary, setRemoteSummary] = useState<ExpenseSummaryDto | null>(null);
+
   const joinedMembers = useMemo(
     () => trip.members.filter((m) => m.status === 'Đã tham gia'),
     [trip.members]
@@ -61,10 +64,38 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
     [expenses, trip.id]
   );
 
-  const { totalExpense, balances, settlements } = useMemo(
+  useEffect(() => {
+    if (!/^\d+$/.test(trip.id)) {
+      setRemoteSummary(null);
+      return;
+    }
+    let active = true;
+    fetchExpenseSummaryApi(trip.id)
+      .then((summary) => {
+        if (active) setRemoteSummary(summary);
+      })
+      .catch(() => {
+        if (active) setRemoteSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [trip.id, tripExpenses.length]);
+
+  const localComputed = useMemo(
     () => calculateBalancesAndSettlements(trip.members, tripExpenses, paidSettlementKeys),
     [trip.members, tripExpenses, paidSettlementKeys]
   );
+
+  const totalExpense = remoteSummary ? remoteSummary.totalExpense : localComputed.totalExpense;
+  const balances = remoteSummary ? remoteSummary.balances : localComputed.balances;
+  const settlements = useMemo(() => {
+    const base = remoteSummary ? remoteSummary.settlements : localComputed.settlements;
+    return base.map((s) => ({
+      ...s,
+      paid: s.paid || paidSettlementKeys.has(s.id),
+    }));
+  }, [remoteSummary, localComputed.settlements, paidSettlementKeys]);
 
   const unsettledTotal = settlements
     .filter((s) => !s.paid)
@@ -85,7 +116,7 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
     );
   };
 
-  const handleSaveExpense = (e: React.FormEvent) => {
+  const handleSaveExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingExpense) return;
 
@@ -144,13 +175,18 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
       note: expNote.trim() || undefined,
     };
 
-    onAddExpense(newExp);
-    setIsSubmittingExpense(false);
-    setAddModalOpen(false);
-    setExpTitle('');
-    setExpNote('');
-    setExpErrors({});
-    onNotify('success', 'Đã thêm khoản chi mới và cập nhật công nợ tự động.');
+    try {
+      await onAddExpense(newExp);
+      setAddModalOpen(false);
+      setExpTitle('');
+      setExpNote('');
+      setExpErrors({});
+      onNotify('success', 'Đã thêm khoản chi mới và cập nhật công nợ tự động.');
+    } catch {
+      // Error toast is handled by the caller
+    } finally {
+      setIsSubmittingExpense(false);
+    }
   };
 
   const handleConfirmMarkPaid = () => {

@@ -399,8 +399,12 @@ export function App() {
                 try {
                   const saved = await createExpenseApi(activeTrip.id, exp);
                   setExpenses((prev) => [saved ?? exp, ...prev]);
-                } catch {
-                  setExpenses((prev) => [exp, ...prev]);
+                } catch (err) {
+                  notify(
+                    'error',
+                    err instanceof Error ? err.message : 'Không thể lưu khoản chi.'
+                  );
+                  throw err;
                 }
               }}
               onNotify={notify}

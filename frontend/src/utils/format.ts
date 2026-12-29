@@ -55,11 +55,13 @@ export function calculateBalancesAndSettlements(
         }
       }
     } else if (exp.participantIds.length > 0) {
-      const perPerson = exp.amount / exp.participantIds.length;
-      for (const uid of exp.participantIds) {
-        if (shareMap[uid] !== undefined) {
-          shareMap[uid] += perPerson;
-        }
+      const validParticipants = exp.participantIds.filter((uid) => shareMap[uid] !== undefined);
+      if (validParticipants.length > 0) {
+        const baseShare = Math.floor(exp.amount / validParticipants.length);
+        const remainder = exp.amount % validParticipants.length;
+        validParticipants.forEach((uid, idx) => {
+          shareMap[uid] += baseShare + (idx < remainder ? 1 : 0);
+        });
       }
     }
   }
