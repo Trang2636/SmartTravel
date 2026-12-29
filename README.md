@@ -29,12 +29,27 @@ npm run dev
 ```
 Truy cập ứng dụng tại: `http://localhost:5173`
 
-### 3. Chạy kiểm thử & build
+### 3. Chạy toàn bộ hệ thống bằng Docker Compose
+Yêu cầu: Đã bật **Docker Desktop**.
+```powershell
+docker compose up -d --build
+```
+- Frontend (Nginx + React): `http://localhost:5173`
+- Backend API + Health check: `http://localhost:8080/api/health`
+- MySQL 8 trong Docker: `localhost:3307` (database `smart_travel`)
+
+Dừng hệ thống:
+```powershell
+docker compose down
+```
+
+### 4. Chạy kiểm thử & build
 ```powershell
 # Backend tests
 .\gradlew.bat test
 
-# Frontend build
+# Frontend tests & build
 cd frontend
+npm test
 npm run build
 ```
