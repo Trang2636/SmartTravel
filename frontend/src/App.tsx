@@ -19,6 +19,7 @@ import { ItineraryPage } from './pages/ItineraryPage';
 import { MembersPage } from './pages/MembersPage';
 import { SavedTripsPage } from './pages/SavedTripsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { setApiActorEmail } from './services/api';
 import { createExpenseApi, fetchExpensesApi } from './services/expenseService';
 import { fetchItineraryApi, generateItineraryApi } from './services/itineraryService';
 import { saveUserPreferencesApi } from './services/userService';
@@ -264,6 +265,7 @@ export function App() {
         <AuthPage
           initialMode={authMode}
           onAuthSuccess={({ name, email, isNewUser }) => {
+            setApiActorEmail(email);
             setUser((prev) => ({ ...prev, name, email }));
             setIsAuthenticated(true);
             setTrips([]);
@@ -450,6 +452,7 @@ export function App() {
               }
             }}
             onLogout={() => {
+              setApiActorEmail('');
               setIsAuthenticated(false);
               setTrips(INITIAL_TRIPS);
               setActiveTripId(INITIAL_TRIPS[0].id);

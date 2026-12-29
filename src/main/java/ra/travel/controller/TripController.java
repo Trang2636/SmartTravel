@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,6 +20,7 @@ import ra.travel.dto.BudgetAndPreferenceDtos.UpdateBudgetRequest;
 import ra.travel.dto.BudgetAndPreferenceDtos.UpdatePreferencesRequest;
 import ra.travel.dto.TripRequest;
 import ra.travel.dto.TripResponse;
+import ra.travel.service.TripAccessService;
 import ra.travel.service.TripService;
 
 @RestController
@@ -26,9 +28,11 @@ import ra.travel.service.TripService;
 public class TripController {
 
     private final TripService tripService;
+    private final TripAccessService tripAccessService;
 
-    public TripController(TripService tripService) {
+    public TripController(TripService tripService, TripAccessService tripAccessService) {
         this.tripService = tripService;
+        this.tripAccessService = tripAccessService;
     }
 
     @GetMapping
@@ -50,14 +54,18 @@ public class TripController {
     @PutMapping("/{id}")
     public TripResponse updateTrip(
             @PathVariable Long id,
+            @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
             @Valid @RequestBody TripRequest request) {
+        tripAccessService.assertCanEditTrip(id, actorEmail);
         return tripService.updateTrip(id, request);
     }
 
     @PatchMapping("/{id}/status")
     public TripResponse updateTripStatus(
             @PathVariable Long id,
+            @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
             @RequestBody Map<String, String> body) {
+        tripAccessService.assertIsOwner(id, actorEmail);
         return tripService.updateTripStatus(id, body.get("status"));
     }
 
@@ -76,7 +84,10 @@ public class TripController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteTrip(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteTrip(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail) {
+        tripAccessService.assertIsOwner(id, actorEmail);
         tripService.deleteTrip(id);
         return ResponseEntity.noContent().build();
     }

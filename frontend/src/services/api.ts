@@ -1,5 +1,11 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
+let currentActorEmail = '';
+
+export function setApiActorEmail(email: string) {
+  currentActorEmail = email;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -13,6 +19,9 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
+  }
+  if (currentActorEmail && !headers.has('X-Actor-Email')) {
+    headers.set('X-Actor-Email', currentActorEmail);
   }
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
