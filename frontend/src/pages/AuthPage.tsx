@@ -5,6 +5,7 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Mail,
   MailCheck,
@@ -14,7 +15,6 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-
 import {
   loginApi,
   registerApi,
@@ -29,6 +29,8 @@ interface AuthPageProps {
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export function AuthPage({
   initialMode = 'login',
   onAuthSuccess,
@@ -37,10 +39,13 @@ export function AuthPage({
 }: AuthPageProps) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Login state
-  const [loginEmail, setLoginEmail] = useState('nguyen.an@example.com');
-  const [loginPassword, setLoginPassword] = useState('12345678');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
 
   // Register state (Step 1: info, Step 2: 6-digit email OTP)
@@ -49,7 +54,7 @@ export function AuthPage({
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [agreeTerms, setAgreeTerms] = useState(false);
 
   // Email OTP state
   const [generatedOtp, setGeneratedOtp] = useState('');
@@ -65,7 +70,33 @@ export function AuthPage({
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  const sendOtpToEmail = async (targetEmail: string, isResend = false) => {
+  const clearErrors = () => {
+    setFieldErrors({});
+    setFormError('');
+  };
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const extractNetworkOrServerError = (err: unknown): string => {
+    if (err instanceof TypeError || (err instanceof Error && err.message.includes('Failed to fetch'))) {
+      return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.';
+    }
+    if (err instanceof Error && err.message) {
+      return err.message;
+    }
+    return 'Đã xảy ra lỗi. Vui lòng thử lại.';
+  };
+
+  const sendOtpToEmail = async (targetEmail: string, isResend = false): Promise<boolean> => {
+    setIsSubmitting(true);
+    setFormError('');
     try {
       const res = isResend
         ? await resendVerificationApi(targetEmail)
@@ -75,65 +106,102 @@ export function AuthPage({
       setResendSeconds(60);
       onNotify('success', res.message);
       setTimeout(() => otpRefs.current[0]?.focus(), 50);
+      return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg && !msg.includes('Failed to fetch')) {
-        onNotify('error', msg);
-        return false;
-      }
-      // Fallback local demo mode when backend is offline
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      setGeneratedOtp(code);
-      setOtpDigits(['', '', '', '', '', '']);
-      setResendSeconds(60);
-      onNotify('success', `Đã gửi mã xác nhận 6 chữ số tới ${targetEmail}.`);
-      setTimeout(() => otpRefs.current[0]?.focus(), 50);
+      const msg = extractNetworkOrServerError(err);
+      setFormError(msg);
+      onNotify('error', msg);
+      return false;
+    } finally {
+      setIsSubmitting(false);
     }
-    return true;
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginEmail.trim() || !loginPassword.trim()) {
-      onNotify('error', 'Vui lòng nhập đầy đủ email và mật khẩu.');
-      return;
+    if (isSubmitting) return;
+
+    const trimmedEmail = loginEmail.trim();
+    const errors: Record<string, string> = {};
+
+    if (!trimmedEmail) {
+      errors.loginEmail = 'Vui lòng nhập email.';
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+      errors.loginEmail = 'Email không đúng định dạng.';
+    } else if (trimmedEmail.length > 180) {
+      errors.loginEmail = 'Email không được vượt quá 180 ký tự.';
     }
+
+    if (!loginPassword) {
+      errors.loginPassword = 'Vui lòng nhập mật khẩu.';
+    } else if (loginPassword.length > 100) {
+      errors.loginPassword = 'Mật khẩu không được vượt quá 100 ký tự.';
+    }
+
+    setFieldErrors(errors);
+    setFormError('');
+    if (Object.keys(errors).length > 0) return;
+
+    setIsSubmitting(true);
     try {
-      const user = await loginApi(loginEmail.trim(), loginPassword);
+      const user = await loginApi(trimmedEmail, loginPassword);
       onAuthSuccess({ name: user.name, email: user.email, isNewUser: false });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg && !msg.includes('Failed to fetch')) {
-        onNotify('error', msg);
-        return;
-      }
-      const derivedName =
-        loginEmail.toLowerCase() === 'nguyen.an@example.com'
-          ? 'Nguyễn An'
-          : loginEmail.split('@')[0];
-      onAuthSuccess({ name: derivedName, email: loginEmail.trim(), isNewUser: false });
+      const msg = extractNetworkOrServerError(err);
+      setFormError(msg);
+      onNotify('error', msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleRegisterFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regName.trim() || !regEmail.trim() || !regPassword.trim()) {
-      onNotify('error', 'Vui lòng điền đầy đủ họ tên, email và mật khẩu.');
-      return;
+    if (isSubmitting) return;
+
+    const trimmedName = regName.trim();
+    const trimmedEmail = regEmail.trim();
+    const errors: Record<string, string> = {};
+
+    if (!trimmedName) {
+      errors.regName = 'Họ và tên không được để trống.';
+    } else if (trimmedName.length < 2 || trimmedName.length > 120) {
+      errors.regName = 'Họ và tên phải từ 2 đến 120 ký tự.';
     }
-    if (regPassword.length < 6) {
-      onNotify('error', 'Mật khẩu cần có ít nhất 6 ký tự.');
-      return;
+
+    if (!trimmedEmail) {
+      errors.regEmail = 'Email không được để trống.';
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+      errors.regEmail = 'Email không đúng định dạng.';
+    } else if (trimmedEmail.length > 180) {
+      errors.regEmail = 'Email không được vượt quá 180 ký tự.';
     }
-    if (regPassword !== regConfirmPassword) {
-      onNotify('error', 'Mật khẩu xác nhận không khớp.');
-      return;
+
+    if (!regPassword) {
+      errors.regPassword = 'Mật khẩu không được để trống.';
+    } else if (!regPassword.trim()) {
+      errors.regPassword = 'Mật khẩu không được chỉ chứa dấu cách.';
+    } else if (regPassword.length < 6) {
+      errors.regPassword = 'Mật khẩu phải có ít nhất 6 ký tự.';
+    } else if (regPassword.length > 100) {
+      errors.regPassword = 'Mật khẩu không được vượt quá 100 ký tự.';
     }
+
+    if (!regConfirmPassword) {
+      errors.regConfirmPassword = 'Vui lòng xác nhận mật khẩu.';
+    } else if (regConfirmPassword !== regPassword) {
+      errors.regConfirmPassword = 'Mật khẩu xác nhận không khớp.';
+    }
+
     if (!agreeTerms) {
-      onNotify('error', 'Vui lòng đồng ý với điều khoản sử dụng.');
-      return;
+      errors.agreeTerms = 'Vui lòng đồng ý với điều khoản sử dụng và chính sách bảo mật.';
     }
-    const ok = await sendOtpToEmail(regEmail.trim(), false);
+
+    setFieldErrors(errors);
+    setFormError('');
+    if (Object.keys(errors).length > 0) return;
+
+    const ok = await sendOtpToEmail(trimmedEmail, false);
     if (ok) {
       setRegStep('verify');
     }
@@ -144,6 +212,7 @@ export function AuthPage({
     const next = [...otpDigits];
     next[index] = digit;
     setOtpDigits(next);
+    clearFieldError('otp');
     if (digit && index < 5) {
       otpRefs.current[index + 1]?.focus();
     }
@@ -164,31 +233,32 @@ export function AuthPage({
       next[i] = pasted[i];
     }
     setOtpDigits(next);
+    clearFieldError('otp');
     const focusIdx = Math.min(5, pasted.length);
     otpRefs.current[focusIdx]?.focus();
   };
 
   const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const entered = otpDigits.join('');
     if (entered.length < 6) {
-      onNotify('error', 'Vui lòng nhập đủ 6 chữ số mã xác nhận.');
+      setFieldErrors({ otp: 'Vui lòng nhập đủ 6 chữ số mã xác nhận.' });
       return;
     }
+
+    setIsSubmitting(true);
+    setFormError('');
     try {
       const verified = await verifyEmailApi(regEmail.trim(), entered);
       onAuthSuccess({ name: verified.name, email: verified.email, isNewUser: true });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg && !msg.includes('Failed to fetch')) {
-        onNotify('error', msg);
-        return;
-      }
-      if (entered !== generatedOtp) {
-        onNotify('error', 'Mã xác nhận không đúng. Vui lòng kiểm tra lại email.');
-        return;
-      }
-      onAuthSuccess({ name: regName.trim(), email: regEmail.trim(), isNewUser: true });
+      const msg = extractNetworkOrServerError(err);
+      setFieldErrors({ otp: msg });
+      onNotify('error', msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -271,6 +341,7 @@ export function AuthPage({
                 onClick={() => {
                   setMode('login');
                   setRegStep('form');
+                  clearErrors();
                 }}
                 className={`rounded-xl py-2.5 text-sm font-semibold transition-all ${
                   mode === 'login'
@@ -285,6 +356,7 @@ export function AuthPage({
                 onClick={() => {
                   setMode('register');
                   setRegStep('form');
+                  clearErrors();
                 }}
                 className={`rounded-xl py-2.5 text-sm font-semibold transition-all ${
                   mode === 'register'
@@ -296,6 +368,15 @@ export function AuthPage({
               </button>
             </div>
 
+            {formError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+              >
+                {formError}
+              </div>
+            )}
+
             {mode === 'login' ? (
               <>
                 <div className="mt-6">
@@ -305,31 +386,51 @@ export function AuthPage({
                   </p>
                 </div>
 
-                <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+                <form noValidate onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor="login-email"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
                       Email
                     </label>
                     <div className="relative">
                       <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                       <input
+                        id="login-email"
                         type="email"
-                        required
                         value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
+                        onChange={(e) => {
+                          setLoginEmail(e.target.value);
+                          clearFieldError('loginEmail');
+                        }}
                         placeholder="ban@example.com"
-                        className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                        className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 ${
+                          fieldErrors.loginEmail
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                        }`}
                       />
                     </div>
+                    {fieldErrors.loginEmail && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {fieldErrors.loginEmail}
+                      </p>
+                    )}
                   </div>
 
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <label className="text-xs font-semibold text-slate-700">Mật khẩu</label>
+                      <label
+                        htmlFor="login-password"
+                        className="text-xs font-semibold text-slate-700"
+                      >
+                        Mật khẩu
+                      </label>
                       <button
                         type="button"
                         onClick={() =>
-                          onNotify('info', 'Đã gửi hướng dẫn khôi phục mật khẩu tới email của bạn.')
+                          onNotify('info', 'Tính năng đặt lại mật khẩu sẽ được mở ở bước tiếp theo.')
                         }
                         className="text-xs font-semibold text-[#EC4899] hover:underline"
                       >
@@ -339,12 +440,19 @@ export function AuthPage({
                     <div className="relative">
                       <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                       <input
+                        id="login-password"
                         type={showPassword ? 'text' : 'password'}
-                        required
                         value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
+                        onChange={(e) => {
+                          setLoginPassword(e.target.value);
+                          clearFieldError('loginPassword');
+                        }}
                         placeholder="••••••••"
-                        className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-10 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                        className={`w-full rounded-xl border py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:ring-2 ${
+                          fieldErrors.loginPassword
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                        }`}
                       />
                       <button
                         type="button"
@@ -355,6 +463,11 @@ export function AuthPage({
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
+                    {fieldErrors.loginPassword && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {fieldErrors.loginPassword}
+                      </p>
+                    )}
                   </div>
 
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
@@ -369,33 +482,20 @@ export function AuthPage({
 
                   <button
                     type="submit"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#DB2777]"
+                    disabled={isSubmitting}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#DB2777] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <span>Đăng nhập</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-
-                  <div className="relative py-2">
-                    <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-slate-200" />
-                    </div>
-                    <div className="relative flex justify-center text-xs">
-                      <span className="bg-white px-3 text-slate-400">Hoặc</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onAuthSuccess({
-                        name: 'Nguyễn An',
-                        email: 'nguyen.an@example.com',
-                        isNewUser: false,
-                      })
-                    }
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <span>Tiếp tục với tài khoản Google</span>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Đang đăng nhập...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Đăng nhập</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
                   </button>
 
                   <p className="pt-2 text-center text-xs text-slate-500">
@@ -405,6 +505,7 @@ export function AuthPage({
                       onClick={() => {
                         setMode('register');
                         setRegStep('form');
+                        clearErrors();
                       }}
                       className="font-semibold text-[#EC4899] hover:underline"
                     >
@@ -422,97 +523,181 @@ export function AuthPage({
                   </p>
                 </div>
 
-                <form onSubmit={handleRegisterFormSubmit} className="mt-6 space-y-4">
+                <form noValidate onSubmit={handleRegisterFormSubmit} className="mt-6 space-y-4">
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor="reg-name"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
                       Họ và tên
                     </label>
                     <div className="relative">
                       <User className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                       <input
+                        id="reg-name"
                         type="text"
-                        required
                         value={regName}
-                        onChange={(e) => setRegName(e.target.value)}
+                        onChange={(e) => {
+                          setRegName(e.target.value);
+                          clearFieldError('regName');
+                        }}
                         placeholder="VD: Nguyễn Minh Anh"
-                        className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                        className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 ${
+                          fieldErrors.regName
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                        }`}
                       />
                     </div>
+                    {fieldErrors.regName && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {fieldErrors.regName}
+                      </p>
+                    )}
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    <label
+                      htmlFor="reg-email"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
                       Email
                     </label>
                     <div className="relative">
                       <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                       <input
+                        id="reg-email"
                         type="email"
-                        required
                         value={regEmail}
-                        onChange={(e) => setRegEmail(e.target.value)}
+                        onChange={(e) => {
+                          setRegEmail(e.target.value);
+                          clearFieldError('regEmail');
+                        }}
                         placeholder="ban@example.com"
-                        className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                        className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 ${
+                          fieldErrors.regEmail
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                        }`}
                       />
                     </div>
+                    {fieldErrors.regEmail && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {fieldErrors.regEmail}
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      <label
+                        htmlFor="reg-password"
+                        className="mb-1.5 block text-xs font-semibold text-slate-700"
+                      >
                         Mật khẩu
                       </label>
                       <input
+                        id="reg-password"
                         type={showPassword ? 'text' : 'password'}
-                        required
                         value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
+                        onChange={(e) => {
+                          setRegPassword(e.target.value);
+                          clearFieldError('regPassword');
+                        }}
                         placeholder="Ít nhất 6 ký tự"
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 ${
+                          fieldErrors.regPassword
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                        }`}
                       />
+                      {fieldErrors.regPassword && (
+                        <p className="mt-1 text-xs font-medium text-rose-600">
+                          {fieldErrors.regPassword}
+                        </p>
+                      )}
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      <label
+                        htmlFor="reg-confirm-password"
+                        className="mb-1.5 block text-xs font-semibold text-slate-700"
+                      >
                         Xác nhận mật khẩu
                       </label>
                       <input
+                        id="reg-confirm-password"
                         type={showPassword ? 'text' : 'password'}
-                        required
                         value={regConfirmPassword}
-                        onChange={(e) => setRegConfirmPassword(e.target.value)}
+                        onChange={(e) => {
+                          setRegConfirmPassword(e.target.value);
+                          clearFieldError('regConfirmPassword');
+                        }}
                         placeholder="Nhập lại mật khẩu"
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 ${
+                          fieldErrors.regConfirmPassword
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                        }`}
                       />
+                      {fieldErrors.regConfirmPassword && (
+                        <p className="mt-1 text-xs font-medium text-rose-600">
+                          {fieldErrors.regConfirmPassword}
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                  <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={agreeTerms}
-                      onChange={(e) => setAgreeTerms(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded accent-[#EC4899]"
-                    />
-                    <span>
-                      Tôi đồng ý với{' '}
-                      <span className="font-semibold text-[#EC4899]">Điều khoản sử dụng</span> và{' '}
-                      <span className="font-semibold text-[#EC4899]">Chính sách bảo mật</span>.
-                    </span>
-                  </label>
+                  <div>
+                    <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+                      <input
+                        id="reg-agree-terms"
+                        type="checkbox"
+                        checked={agreeTerms}
+                        onChange={(e) => {
+                          setAgreeTerms(e.target.checked);
+                          clearFieldError('agreeTerms');
+                        }}
+                        className="mt-0.5 h-4 w-4 rounded accent-[#EC4899]"
+                      />
+                      <span>
+                        Tôi đồng ý với{' '}
+                        <span className="font-semibold text-[#EC4899]">Điều khoản sử dụng</span> và{' '}
+                        <span className="font-semibold text-[#EC4899]">Chính sách bảo mật</span>.
+                      </span>
+                    </label>
+                    {fieldErrors.agreeTerms && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {fieldErrors.agreeTerms}
+                      </p>
+                    )}
+                  </div>
 
                   <button
                     type="submit"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#DB2777]"
+                    disabled={isSubmitting}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#DB2777] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <span>Gửi mã xác nhận qua email</span>
-                    <ArrowRight className="h-4 w-4" />
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Đang gửi mã xác nhận...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Gửi mã xác nhận qua email</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
                   </button>
 
                   <p className="pt-2 text-center text-xs text-slate-500">
                     Đã có tài khoản?{' '}
                     <button
                       type="button"
-                      onClick={() => setMode('login')}
+                      onClick={() => {
+                        setMode('login');
+                        clearErrors();
+                      }}
                       className="font-semibold text-[#EC4899] hover:underline"
                     >
                       Đăng nhập
@@ -522,10 +707,13 @@ export function AuthPage({
               </>
             ) : (
               /* Step 2: Email Verification OTP */
-              <form onSubmit={handleVerifyOtpSubmit} className="mt-6 space-y-5">
+              <form noValidate onSubmit={handleVerifyOtpSubmit} className="mt-6 space-y-5">
                 <button
                   type="button"
-                  onClick={() => setRegStep('form')}
+                  onClick={() => {
+                    setRegStep('form');
+                    clearErrors();
+                  }}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#EC4899]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
@@ -546,7 +734,7 @@ export function AuthPage({
                   </p>
                 </div>
 
-                {/* Demo helper banner (removable when connected to real backend SMTP) */}
+                {/* Demo helper banner (only shown when MAIL_ENABLED=false on backend) */}
                 {generatedOtp && (
                   <div className="rounded-xl border border-pink-200 bg-[#FDF2F8] px-3.5 py-2.5 text-center text-xs text-slate-700">
                     Mã xác nhận thử nghiệm (Demo):{' '}
@@ -557,32 +745,49 @@ export function AuthPage({
                 )}
 
                 {/* 6-digit OTP Boxes */}
-                <div className="flex justify-center gap-2 sm:gap-2.5">
-                  {otpDigits.map((digit, idx) => (
-                    <input
-                      key={idx}
-                      ref={(el) => {
-                        otpRefs.current[idx] = el;
-                      }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      onPaste={handleOtpPaste}
-                      className="h-12 w-10 rounded-xl border border-slate-200 text-center text-lg font-bold text-[#0F172A] transition-all focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20 sm:h-13 sm:w-12"
-                      aria-label={`Chữ số thứ ${idx + 1}`}
-                    />
-                  ))}
+                <div>
+                  <div className="flex justify-center gap-2 sm:gap-2.5">
+                    {otpDigits.map((digit, idx) => (
+                      <input
+                        key={idx}
+                        ref={(el) => {
+                          otpRefs.current[idx] = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={1}
+                        value={digit}
+                        onChange={(e) => handleOtpChange(idx, e.target.value)}
+                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                        onPaste={handleOtpPaste}
+                        className="h-12 w-10 rounded-xl border border-slate-200 text-center text-lg font-bold text-[#0F172A] transition-all focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20 sm:h-13 sm:w-12"
+                        aria-label={`Chữ số thứ ${idx + 1}`}
+                      />
+                    ))}
+                  </div>
+                  {fieldErrors.otp && (
+                    <p className="mt-2 text-center text-xs font-medium text-rose-600">
+                      {fieldErrors.otp}
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="submit"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#DB2777]"
+                  disabled={isSubmitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#DB2777] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span>Xác nhận &amp; Tạo tài khoản</span>
-                  <ArrowRight className="h-4 w-4" />
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Đang xác nhận...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Xác nhận &amp; Tạo tài khoản</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
                 </button>
 
                 <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
@@ -594,8 +799,9 @@ export function AuthPage({
                   ) : (
                     <button
                       type="button"
+                      disabled={isSubmitting}
                       onClick={() => sendOtpToEmail(regEmail.trim(), true)}
-                      className="inline-flex items-center gap-1 font-semibold text-[#EC4899] hover:underline"
+                      className="inline-flex items-center gap-1 font-semibold text-[#EC4899] hover:underline disabled:opacity-50"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       <span>Gửi lại mã</span>

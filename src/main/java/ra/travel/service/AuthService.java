@@ -1,15 +1,14 @@
 package ra.travel.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ra.travel.dto.AuthDtos.AuthUserResponse;
@@ -32,6 +31,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final EmailVerificationTokenRepository tokenRepository;
     private final MailService mailService;
+    private final PasswordEncoder passwordEncoder;
     private final boolean mailEnabled;
 
     public AuthService(
@@ -42,11 +42,20 @@ public class AuthService {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.mailService = mailService;
+        this.passwordEncoder = new BCryptPasswordEncoder();
         this.mailEnabled = mailEnabled;
     }
 
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
+        String trimmedName = request.name().trim();
+        if (trimmedName.length() < 2 || trimmedName.length() > 120) {
+            throw new IllegalArgumentException("Họ và tên phải từ 2 đến 120 ký tự.");
+        }
+        if (request.password().isBlank()) {
+            throw new IllegalArgumentException("Mật khẩu không được chỉ chứa khoảng trắng.");
+        }
+
         String normalizedEmail = request.email().trim().toLowerCase();
         UserEntity user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
 
@@ -58,10 +67,15 @@ public class AuthService {
             user = new UserEntity();
             user.setEmail(normalizedEmail);
         }
-        user.setName(request.name().trim());
-        user.setPasswordHash(hashPassword(request.password()));
+        user.setName(trimmedName);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setEmailVerified(false);
-        userRepository.save(user);
+
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new IllegalArgumentException("Email này đã được đăng ký. Vui lòng thử lại hoặc đăng nhập.");
+        }
 
         EmailVerificationTokenEntity verification = issueVerificationToken(user);
         return new RegisterResponse(
@@ -127,7 +141,7 @@ public class AuthService {
         UserEntity user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new IllegalArgumentException("Email hoặc mật khẩu không chính xác."));
 
-        if (!verifyPassword(request.password(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new IllegalArgumentException("Email hoặc mật khẩu không chính xác.");
         }
         if (!user.isEmailVerified()) {
@@ -158,35 +172,5 @@ public class AuthService {
         EmailVerificationTokenEntity saved = tokenRepository.save(entity);
         mailService.sendVerificationEmail(user.getEmail(), user.getName(), otp, uuidToken);
         return saved;
-    }
-
-    private String hashPassword(String rawPassword) {
-        byte[] salt = new byte[16];
-        RANDOM.nextBytes(salt);
-        String saltB64 = Base64.getEncoder().encodeToString(salt);
-        String digest = sha256(saltB64 + ":" + rawPassword);
-        return saltB64 + "$" + digest;
-    }
-
-    private boolean verifyPassword(String rawPassword, String storedHash) {
-        if (storedHash == null || !storedHash.contains("$")) {
-            return false;
-        }
-        String[] parts = storedHash.split("\\$", 2);
-        String expected = sha256(parts[0] + ":" + rawPassword);
-        return MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
-                parts[1].getBytes(StandardCharsets.UTF_8)
-        );
-    }
-
-    private String sha256(String input) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 unavailable", ex);
-        }
     }
 }
