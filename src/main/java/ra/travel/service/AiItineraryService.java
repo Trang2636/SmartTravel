@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -19,10 +20,13 @@ import ra.travel.dto.ItineraryDtos.ActivityDto;
 import ra.travel.dto.ItineraryDtos.AiEditProposalResponse;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryRequest;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryResponse;
+import ra.travel.dto.ItineraryDtos.ItinerarySummaryResponse;
 import ra.travel.dto.ItineraryDtos.SaveItineraryRequest;
+import ra.travel.entity.ExpenseEntity;
 import ra.travel.entity.ItineraryActivityEntity;
 import ra.travel.entity.TripEntity;
 import ra.travel.exception.ResourceNotFoundException;
+import ra.travel.repository.ExpenseRepository;
 import ra.travel.repository.ItineraryActivityRepository;
 import ra.travel.repository.TripRepository;
 import tools.jackson.databind.JsonNode;
@@ -35,6 +39,7 @@ public class AiItineraryService {
 
     private final ItineraryActivityRepository activityRepository;
     private final TripRepository tripRepository;
+    private final ExpenseRepository expenseRepository;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final String apiKey;
@@ -44,12 +49,14 @@ public class AiItineraryService {
     public AiItineraryService(
             ItineraryActivityRepository activityRepository,
             TripRepository tripRepository,
+            ExpenseRepository expenseRepository,
             ObjectMapper objectMapper,
             @Value("${app.ai.api-key:}") String apiKey,
             @Value("${app.ai.model:gemini-2.5-flash}") String model,
             @Value("${app.ai.endpoint:https://generativelanguage.googleapis.com/v1beta/models}") String endpoint) {
         this.activityRepository = activityRepository;
         this.tripRepository = tripRepository;
+        this.expenseRepository = expenseRepository;
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         this.apiKey = apiKey != null ? apiKey.trim() : "";
@@ -66,6 +73,41 @@ public class AiItineraryService {
                 .stream()
                 .map(this::toDto)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ItinerarySummaryResponse getItinerarySummary(Long tripId) {
+        TripEntity trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId));
+
+        List<ItineraryActivityEntity> activities =
+                activityRepository.findByTripIdOrderByDayNumberAscSortOrderAsc(tripId);
+        List<ExpenseEntity> expenses =
+                expenseRepository.findByTripIdOrderByExpenseDateDescCreatedAtDesc(tripId);
+
+        Map<Integer, Long> costByDay = new LinkedHashMap<>();
+        Map<String, Long> costByCategory = new LinkedHashMap<>();
+        long estimatedCost = 0L;
+
+        for (ItineraryActivityEntity a : activities) {
+            estimatedCost += a.getCost();
+            costByDay.merge(a.getDayNumber(), a.getCost(), Long::sum);
+            costByCategory.merge(a.getCategory(), a.getCost(), Long::sum);
+        }
+
+        long recordedCost = expenses.stream().mapToLong(ExpenseEntity::getAmount).sum();
+        long effectiveUsed = Math.max(estimatedCost, recordedCost);
+        long remaining = trip.getTotalBudget() - effectiveUsed;
+
+        return new ItinerarySummaryResponse(
+                tripId,
+                trip.getTotalBudget(),
+                estimatedCost,
+                recordedCost,
+                remaining,
+                costByDay,
+                costByCategory
+        );
     }
 
     @Transactional

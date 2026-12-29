@@ -14,6 +14,7 @@ import ra.travel.dto.ItineraryDtos.AiEditProposalResponse;
 import ra.travel.dto.ItineraryDtos.AiEditRequest;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryRequest;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryResponse;
+import ra.travel.dto.ItineraryDtos.ItinerarySummaryResponse;
 import ra.travel.dto.ItineraryDtos.SaveItineraryRequest;
 import ra.travel.service.AiItineraryService;
 
@@ -30,6 +31,11 @@ public class ItineraryController {
     @GetMapping
     public List<ActivityDto> getItinerary(@PathVariable Long tripId) {
         return aiItineraryService.getItinerary(tripId);
+    }
+
+    @GetMapping("/summary")
+    public ItinerarySummaryResponse getItinerarySummary(@PathVariable Long tripId) {
+        return aiItineraryService.getItinerarySummary(tripId);
     }
 
     @PostMapping("/generate")

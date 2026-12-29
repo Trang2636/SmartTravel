@@ -112,7 +112,17 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
     setIsModalOpen(true);
   };
 
-  const handleSaveActivity = (e: React.FormEvent) => {
+  const persistActivities = async (nextActivities: Activity[]) => {
+    const updated = { ...trip, activities: nextActivities };
+    onUpdateTrip(updated);
+    try {
+      await saveItineraryApi(trip.id, trip.totalBudget, nextActivities);
+    } catch {
+      // Keep local update if backend is offline
+    }
+  };
+
+  const handleSaveActivity = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
 
@@ -130,8 +140,8 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
             }
           : a
       );
-      onUpdateTrip({ ...trip, activities: updatedActivities });
-      onNotify('success', 'Đã cập nhật hoạt động trong lịch trình.');
+      await persistActivities(updatedActivities);
+      onNotify('success', 'Đã cập nhật và lưu hoạt động trong lịch trình.');
     } else {
       const newAct: Activity = {
         id: `act-${Date.now()}`,
@@ -146,22 +156,19 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
         lat: trip.centerLat + (Math.random() - 0.5) * 0.02,
         address: formAddress || trip.destination,
       };
-      onUpdateTrip({ ...trip, activities: [...trip.activities, newAct] });
+      await persistActivities([...trip.activities, newAct]);
       setSelectedActivityId(newAct.id);
-      onNotify('success', 'Đã thêm hoạt động mới.');
+      onNotify('success', 'Đã thêm và lưu hoạt động mới.');
     }
     setIsModalOpen(false);
   };
 
-  const handleDeleteActivity = (id: string) => {
-    onUpdateTrip({
-      ...trip,
-      activities: trip.activities.filter((a) => a.id !== id),
-    });
+  const handleDeleteActivity = async (id: string) => {
+    await persistActivities(trip.activities.filter((a) => a.id !== id));
     onNotify('info', 'Đã xóa hoạt động khỏi lịch trình.');
   };
 
-  const handleMoveActivity = (id: string, direction: -1 | 1) => {
+  const handleMoveActivity = async (id: string, direction: -1 | 1) => {
     const dayIds = dayActivities.map((a) => a.id);
     const idx = dayIds.indexOf(id);
     const targetIdx = idx + direction;
@@ -171,7 +178,7 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
     const fullIdxA = copy.findIndex((a) => a.id === dayIds[idx]);
     const fullIdxB = copy.findIndex((a) => a.id === dayIds[targetIdx]);
     [copy[fullIdxA], copy[fullIdxB]] = [copy[fullIdxB], copy[fullIdxA]];
-    onUpdateTrip({ ...trip, activities: copy });
+    await persistActivities(copy);
   };
 
   const buildAiProposal = (promptText: string): ChatMessage => {

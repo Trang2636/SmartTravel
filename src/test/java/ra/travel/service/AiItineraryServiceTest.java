@@ -12,6 +12,7 @@ import ra.travel.dto.ItineraryDtos.ActivityDto;
 import ra.travel.dto.ItineraryDtos.AiEditProposalResponse;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryRequest;
 import ra.travel.dto.ItineraryDtos.GenerateItineraryResponse;
+import ra.travel.dto.ItineraryDtos.ItinerarySummaryResponse;
 import ra.travel.dto.ItineraryDtos.SaveItineraryRequest;
 import ra.travel.dto.TripRequest;
 import ra.travel.dto.TripResponse;
@@ -87,5 +88,11 @@ class AiItineraryServiceTest {
         );
         assertThat(saved).hasSize(proposal.proposedActivities().size());
         assertThat(tripService.getTripById(trip.id()).totalBudget()).isEqualTo(5000000L);
+
+        ItinerarySummaryResponse summary = aiItineraryService.getItinerarySummary(trip.id());
+        assertThat(summary.totalBudget()).isEqualTo(5000000L);
+        assertThat(summary.estimatedItineraryCost()).isGreaterThan(0L);
+        assertThat(summary.costByDay()).isNotEmpty();
+        assertThat(summary.costByCategory()).isNotEmpty();
     }
 }

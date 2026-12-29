@@ -54,4 +54,14 @@ public class ItineraryDtos {
             Long totalBudget,
             List<ActivityDto> activities
     ) {}
+
+    public record ItinerarySummaryResponse(
+            Long tripId,
+            long totalBudget,
+            long estimatedItineraryCost,
+            long recordedExpenseCost,
+            long remainingBudget,
+            java.util.Map<Integer, Long> costByDay,
+            java.util.Map<String, Long> costByCategory
+    ) {}
 }
