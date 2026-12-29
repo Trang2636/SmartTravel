@@ -50,6 +50,7 @@ export function CreateTripPage({
 }: CreateTripPageProps) {
   const [step, setStep] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Step 1
   const [title, setTitle] = useState('Khám phá Đà Lạt mùa hè');
@@ -57,6 +58,61 @@ export function CreateTripPage({
   const [startDate, setStartDate] = useState('2026-05-12');
   const [endDate, setEndDate] = useState('2026-05-15');
   const [memberCount, setMemberCount] = useState(3);
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const validateTripInputs = (): boolean => {
+    const errors: Record<string, string> = {};
+    const trimmedTitle = title.trim();
+    const trimmedDest = destination.trim();
+
+    if (!trimmedTitle) {
+      errors.title = 'Tên chuyến đi không được để trống.';
+    } else if (trimmedTitle.length < 2 || trimmedTitle.length > 180) {
+      errors.title = 'Tên chuyến đi phải từ 2 đến 180 ký tự.';
+    }
+
+    if (!trimmedDest) {
+      errors.destination = 'Điểm đến không được để trống.';
+    } else if (trimmedDest.length < 2 || trimmedDest.length > 180) {
+      errors.destination = 'Điểm đến phải từ 2 đến 180 ký tự.';
+    }
+
+    if (!startDate) {
+      errors.startDate = 'Vui lòng chọn ngày khởi hành.';
+    }
+    if (!endDate) {
+      errors.endDate = 'Vui lòng chọn ngày kết thúc.';
+    } else if (startDate && endDate < startDate) {
+      errors.endDate = 'Ngày kết thúc không được trước ngày khởi hành.';
+    }
+
+    if (!Number.isFinite(memberCount) || memberCount < 1 || memberCount > 50) {
+      errors.memberCount = 'Số lượng thành viên phải từ 1 đến 50.';
+    }
+
+    if (!Number.isFinite(totalBudget) || totalBudget < 0 || totalBudget > 100000000000) {
+      errors.totalBudget = 'Tổng ngân sách phải từ 0 đến 100 tỷ VND.';
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      if (errors.title || errors.destination || errors.startDate || errors.endDate || errors.memberCount) {
+        setStep(1);
+      } else if (errors.totalBudget) {
+        setStep(2);
+      }
+      return false;
+    }
+    return true;
+  };
 
   // Step 2
   const [totalBudget, setTotalBudget] = useState(initialBudget);
@@ -94,6 +150,8 @@ export function CreateTripPage({
   };
 
   const handleGenerateAI = () => {
+    if (isGenerating) return;
+    if (!validateTripInputs()) return;
     setIsGenerating(true);
     setTimeout(() => {
       const sampleActivities: Activity[] = [
@@ -220,53 +278,96 @@ export function CreateTripPage({
               <h2 className="text-lg font-bold text-[#0F172A]">Bước 1: Thông tin cơ bản</h2>
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label htmlFor="trip-title" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Tên chuyến đi
                   </label>
                   <input
+                    id="trip-title"
                     type="text"
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      clearFieldError('title');
+                    }}
                     placeholder="VD: Khám phá Đà Lạt mùa hè"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                    className={`w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-2 ${
+                      fieldErrors.title
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                    }`}
                   />
+                  {fieldErrors.title && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.title}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label htmlFor="trip-destination" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Điểm đến
                   </label>
                   <div className="relative">
                     <MapPin className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                     <input
+                      id="trip-destination"
                       type="text"
                       value={destination}
-                      onChange={(e) => setDestination(e.target.value)}
+                      onChange={(e) => {
+                        setDestination(e.target.value);
+                        clearFieldError('destination');
+                      }}
                       placeholder="VD: Đà Lạt, Lâm Đồng"
-                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm focus:border-[#EC4899] focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                      className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 ${
+                        fieldErrors.destination
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:border-[#EC4899] focus:ring-pink-500/20'
+                      }`}
                     />
                   </div>
+                  {fieldErrors.destination && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">
+                      {fieldErrors.destination}
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label htmlFor="trip-start-date" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Ngày khởi hành
                   </label>
                   <input
+                    id="trip-start-date"
                     type="date"
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      clearFieldError('startDate');
+                      clearFieldError('endDate');
+                    }}
                     className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:border-[#EC4899] focus:outline-none"
                   />
+                  {fieldErrors.startDate && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">
+                      {fieldErrors.startDate}
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label htmlFor="trip-end-date" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Ngày kết thúc
                   </label>
                   <input
+                    id="trip-end-date"
                     type="date"
                     value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:border-[#EC4899] focus:outline-none"
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      clearFieldError('endDate');
+                    }}
+                    className={`w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none ${
+                      fieldErrors.endDate ? 'border-rose-400' : 'border-slate-200 focus:border-[#EC4899]'
+                    }`}
                   />
+                  {fieldErrors.endDate && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.endDate}</p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">

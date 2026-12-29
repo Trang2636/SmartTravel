@@ -48,6 +48,8 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
   const [splitEqually, setSplitEqually] = useState(true);
   const [customShares, setCustomShares] = useState<Record<string, number>>({});
   const [expNote, setExpNote] = useState('');
+  const [expErrors, setExpErrors] = useState<Record<string, string>>({});
+  const [isSubmittingExpense, setIsSubmittingExpense] = useState(false);
 
   const joinedMembers = useMemo(
     () => trip.members.filter((m) => m.status === 'Đã tham gia'),
@@ -85,34 +87,54 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
 
   const handleSaveExpense = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!expTitle.trim() || expAmount <= 0 || expParticipants.length === 0) {
-      onNotify('error', 'Vui lòng nhập đầy đủ tên khoản chi, số tiền và thành viên cùng chia.');
-      return;
+    if (isSubmittingExpense) return;
+
+    const errors: Record<string, string> = {};
+    const trimmedTitle = expTitle.trim();
+    if (!trimmedTitle) {
+      errors.title = 'Tên khoản chi không được để trống.';
+    } else if (trimmedTitle.length < 2 || trimmedTitle.length > 180) {
+      errors.title = 'Tên khoản chi phải từ 2 đến 180 ký tự.';
+    }
+
+    if (!Number.isFinite(expAmount) || expAmount <= 0) {
+      errors.amount = 'Số tiền phải lớn hơn 0.';
+    } else if (expAmount > 10000000000) {
+      errors.amount = 'Số tiền vượt quá giới hạn cho phép.';
+    }
+
+    if (!expDate) {
+      errors.date = 'Vui lòng chọn ngày chi.';
+    }
+
+    if (expParticipants.length === 0) {
+      errors.participants = 'Phải chọn ít nhất một thành viên cùng chia.';
     }
 
     let finalCustomShares: Record<string, number> | undefined;
-    if (!splitEqually) {
+    if (!splitEqually && expParticipants.length > 0) {
       const sumCustom = expParticipants.reduce(
         (s, id) => s + (Number(customShares[id]) || 0),
         0
       );
       if (Math.abs(sumCustom - expAmount) > 100) {
-        onNotify(
-          'error',
-          `Tổng chia tùy chỉnh (${formatVND(sumCustom)}) phải bằng số tiền (${formatVND(expAmount)}).`
-        );
-        return;
+        errors.customShares = `Tổng chia tùy chỉnh (${formatVND(sumCustom)}) phải bằng số tiền (${formatVND(expAmount)}).`;
+      } else {
+        finalCustomShares = {};
+        expParticipants.forEach((id) => {
+          finalCustomShares![id] = Number(customShares[id]) || 0;
+        });
       }
-      finalCustomShares = {};
-      expParticipants.forEach((id) => {
-        finalCustomShares![id] = Number(customShares[id]) || 0;
-      });
     }
 
+    setExpErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setIsSubmittingExpense(true);
     const newExp: Expense = {
       id: `exp-${Date.now()}`,
       tripId: trip.id,
-      title: expTitle.trim(),
+      title: trimmedTitle,
       amount: Number(expAmount),
       paidById: expPaidBy,
       participantIds: expParticipants,
@@ -123,9 +145,11 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
     };
 
     onAddExpense(newExp);
+    setIsSubmittingExpense(false);
     setAddModalOpen(false);
     setExpTitle('');
     setExpNote('');
+    setExpErrors({});
     onNotify('success', 'Đã thêm khoản chi mới và cập nhật công nợ tự động.');
   };
 
@@ -484,6 +508,7 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
       {addModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
           <form
+            noValidate
             onSubmit={handleSaveExpense}
             className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
@@ -500,33 +525,49 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
 
             <div className="mt-4 space-y-4 text-sm">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="exp-title" className="mb-1 block text-xs font-medium text-slate-700">
                   Tên khoản chi
                 </label>
                 <input
+                  id="exp-title"
                   type="text"
-                  required
                   value={expTitle}
-                  onChange={(e) => setExpTitle(e.target.value)}
+                  onChange={(e) => {
+                    setExpTitle(e.target.value);
+                    setExpErrors((prev) => ({ ...prev, title: '' }));
+                  }}
                   placeholder="VD: Ăn tối lẩu gà lá é"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 focus:border-[#EC4899] focus:outline-none"
+                  className={`w-full rounded-xl border px-3.5 py-2 focus:outline-none ${
+                    expErrors.title ? 'border-rose-400' : 'border-slate-200 focus:border-[#EC4899]'
+                  }`}
                 />
+                {expErrors.title && (
+                  <p className="mt-1 text-xs font-medium text-rose-600">{expErrors.title}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="exp-amount" className="mb-1 block text-xs font-medium text-slate-700">
                     Số tiền (VND)
                   </label>
                   <input
+                    id="exp-amount"
                     type="number"
-                    required
-                    min={1000}
+                    min={1}
                     step={1000}
                     value={expAmount}
-                    onChange={(e) => setExpAmount(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 font-semibold focus:border-[#EC4899] focus:outline-none"
+                    onChange={(e) => {
+                      setExpAmount(Number(e.target.value));
+                      setExpErrors((prev) => ({ ...prev, amount: '' }));
+                    }}
+                    className={`w-full rounded-xl border px-3.5 py-2 font-semibold focus:outline-none ${
+                      expErrors.amount ? 'border-rose-400' : 'border-slate-200 focus:border-[#EC4899]'
+                    }`}
                   />
+                  {expErrors.amount && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{expErrors.amount}</p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">Ngày chi</label>
@@ -610,6 +651,12 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
                     );
                   })}
                 </div>
+                {expErrors.participants && (
+                  <p className="mt-1 text-xs font-medium text-rose-600">{expErrors.participants}</p>
+                )}
+                {expErrors.customShares && (
+                  <p className="mt-1 text-xs font-medium text-rose-600">{expErrors.customShares}</p>
+                )}
               </div>
 
               <div className="flex gap-2 rounded-xl bg-slate-100 p-1">
@@ -657,9 +704,10 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#EC4899] px-5 py-2 text-sm font-semibold text-white hover:bg-[#DB2777]"
+                disabled={isSubmittingExpense}
+                className="rounded-xl bg-[#EC4899] px-5 py-2 text-sm font-semibold text-white hover:bg-[#DB2777] disabled:opacity-60"
               >
-                Lưu khoản chi
+                {isSubmittingExpense ? 'Đang lưu...' : 'Lưu khoản chi'}
               </button>
             </div>
           </form>

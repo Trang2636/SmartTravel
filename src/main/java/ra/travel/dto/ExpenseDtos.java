@@ -1,9 +1,11 @@
 package ra.travel.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -13,10 +15,12 @@ public class ExpenseDtos {
 
     public record CreateExpenseRequest(
             @NotBlank(message = "Tên khoản chi không được để trống")
+            @Size(min = 2, max = 180, message = "Tên khoản chi phải từ 2 đến 180 ký tự")
             String title,
 
             @NotNull(message = "Số tiền không được để trống")
             @Min(value = 1, message = "Số tiền phải lớn hơn 0")
+            @Max(value = 10000000000L, message = "Số tiền vượt quá giới hạn cho phép")
             Long amount,
 
             @NotBlank(message = "Người thanh toán không được để trống")
@@ -33,6 +37,7 @@ public class ExpenseDtos {
             @NotBlank(message = "Danh mục không được để trống")
             String category,
 
+            @Size(max = 500, message = "Ghi chú không được vượt quá 500 ký tự")
             String note
     ) {}
 
