@@ -86,4 +86,39 @@ describe('ExpensesPage validation', () => {
     expect(screen.getByText('Tên khoản chi không được để trống.')).toBeInTheDocument();
     expect(onAddExpense).not.toHaveBeenCalled();
   });
+
+  it('displays who owes whom and marks settlement as paid after confirmation', () => {
+    const expenses: Expense[] = [
+      {
+        id: 'e1',
+        tripId: 'trip-demo',
+        title: 'Khách sạn',
+        amount: 900000,
+        paidById: 'm1',
+        participantIds: ['m1', 'm2', 'm3'],
+        date: '2026-05-12',
+        category: 'Khách sạn',
+      },
+    ];
+    const onNotify = vi.fn();
+    render(
+      <ExpensesPage
+        trip={demoTrip}
+        expenses={expenses}
+        onAddExpense={vi.fn()}
+        onNotify={onNotify}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Quyết toán công nợ/i }));
+    const confirmButtons = screen.getAllByRole('button', { name: /Xác nhận đã thanh toán/i });
+    expect(confirmButtons).toHaveLength(2);
+
+    fireEvent.click(confirmButtons[0]);
+    const modalConfirmButtons = screen.getAllByRole('button', { name: /Xác nhận đã thanh toán/i });
+    fireEvent.click(modalConfirmButtons[modalConfirmButtons.length - 1]);
+
+    expect(screen.getByText('Hoàn tất')).toBeInTheDocument();
+    expect(onNotify).toHaveBeenCalledWith('success', 'Đã xác nhận trạng thái đã thanh toán.');
+  });
 });

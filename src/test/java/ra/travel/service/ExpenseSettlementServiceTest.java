@@ -3,6 +3,7 @@ package ra.travel.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -160,5 +162,81 @@ class ExpenseSettlementServiceTest {
 
         assertThatThrownBy(() -> settlementService.summarizeTripExpenses(999999L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void markSettlementPaidPersistsInDbAndResetsWhenAmountChanges() throws Exception {
+        TripResponse trip = tripService.createTrip(new TripRequest(
+                "Sa Pa 3N2Đ",
+                "Sa Pa",
+                LocalDate.of(2026, 11, 1),
+                LocalDate.of(2026, 11, 3),
+                3,
+                9000000L,
+                null, null, null, null, null, null, null, null,
+                List.of("Thiên nhiên"),
+                "owner@example.com"
+        ));
+
+        expenseService.createExpense(trip.id(), new CreateExpenseRequest(
+                "Homestay",
+                900000L,
+                "an",
+                List.of("an", "binh", "chi"),
+                null,
+                LocalDate.of(2026, 11, 1),
+                "Khách sạn",
+                null
+        ));
+
+        // Outsider blocked (403)
+        mockMvc.perform(post("/api/trips/" + trip.id() + "/expenses/settlements/mark-paid")
+                        .header("X-Actor-Email", "stranger@example.com")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fromMemberId": "binh",
+                                  "toMemberId": "an",
+                                  "amount": 300000,
+                                  "paid": true
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        // Owner marks binh -> an as paid (200)
+        mockMvc.perform(post("/api/trips/" + trip.id() + "/expenses/settlements/mark-paid")
+                        .header("X-Actor-Email", "owner@example.com")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fromMemberId": "binh",
+                                  "toMemberId": "an",
+                                  "amount": 300000,
+                                  "paid": true
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.settlements[?(@.fromMemberId=='binh')].paid").value(true));
+
+        // Reload summary still shows paid=true for binh -> an, false for chi -> an
+        ExpenseSummaryResponse reloaded = settlementService.summarizeTripExpenses(trip.id());
+        assertThat(reloaded.settlements())
+                .anyMatch(s -> s.fromMemberId().equals("binh") && s.paid())
+                .anyMatch(s -> s.fromMemberId().equals("chi") && !s.paid());
+
+        // Adding another expense changes binh's owed amount from 300k to 400k, so paid resets to false
+        expenseService.createExpense(trip.id(), new CreateExpenseRequest(
+                "Thuê xe",
+                300000L,
+                "an",
+                List.of("an", "binh", "chi"),
+                null,
+                LocalDate.of(2026, 11, 2),
+                "Di chuyển",
+                null
+        ));
+        ExpenseSummaryResponse afterNewExpense = settlementService.summarizeTripExpenses(trip.id());
+        assertThat(afterNewExpense.settlements())
+                .anyMatch(s -> s.fromMemberId().equals("binh") && s.amount() == 400000L && !s.paid());
     }
 }

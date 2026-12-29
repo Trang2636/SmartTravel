@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ra.travel.dto.ExpenseDtos.CreateExpenseRequest;
 import ra.travel.dto.ExpenseDtos.ExpenseResponse;
 import ra.travel.dto.ExpenseDtos.ExpenseSummaryResponse;
+import ra.travel.dto.ExpenseDtos.MarkSettlementPaidRequest;
 import ra.travel.service.AuthTokenService;
 import ra.travel.service.ExpenseService;
 import ra.travel.service.ExpenseSettlementService;
@@ -48,6 +49,17 @@ public class ExpenseController {
     @GetMapping("/summary")
     public ExpenseSummaryResponse summarizeExpenses(@PathVariable Long tripId) {
         return settlementService.summarizeTripExpenses(tripId);
+    }
+
+    @PostMapping("/settlements/mark-paid")
+    public ExpenseSummaryResponse markSettlementPaid(
+            @PathVariable Long tripId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-Actor-Email", required = false) String actorEmail,
+            @Valid @RequestBody MarkSettlementPaidRequest request) {
+        String actor = authTokenService.resolveActorEmail(authHeader, actorEmail);
+        tripAccessService.assertCanEditTrip(tripId, actor);
+        return settlementService.markSettlementPaid(tripId, request, actor);
     }
 
     @PostMapping

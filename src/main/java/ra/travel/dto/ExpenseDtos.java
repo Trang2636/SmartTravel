@@ -78,4 +78,18 @@ public class ExpenseDtos {
             List<MemberBalanceDto> balances,
             List<SettlementSuggestionDto> settlements
     ) {}
+
+    public record MarkSettlementPaidRequest(
+            @NotBlank(message = "Người trả không được để trống")
+            String fromMemberId,
+
+            @NotBlank(message = "Người nhận không được để trống")
+            String toMemberId,
+
+            @NotNull(message = "Số tiền quyết toán không được để trống")
+            @Min(value = 1, message = "Số tiền quyết toán phải lớn hơn 0")
+            Long amount,
+
+            Boolean paid
+    ) {}
 }

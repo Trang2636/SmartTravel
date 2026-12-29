@@ -50,6 +50,22 @@ export async function fetchExpenseSummaryApi(tripId: string): Promise<ExpenseSum
   return apiFetch<ExpenseSummaryDto>(`/api/trips/${tripId}/expenses/summary`);
 }
 
+export async function markSettlementPaidApi(
+  tripId: string,
+  settlement: SettlementRecord
+): Promise<ExpenseSummaryDto | null> {
+  if (!/^\d+$/.test(tripId)) return null;
+  return apiFetch<ExpenseSummaryDto>(`/api/trips/${tripId}/expenses/settlements/mark-paid`, {
+    method: 'POST',
+    body: JSON.stringify({
+      fromMemberId: settlement.fromMemberId,
+      toMemberId: settlement.toMemberId,
+      amount: settlement.amount,
+      paid: true,
+    }),
+  });
+}
+
 export async function createExpenseApi(tripId: string, expense: Expense): Promise<Expense | null> {
   if (!/^\d+$/.test(tripId)) return null;
   const created = await apiFetch<ExpenseResponseDto>(`/api/trips/${tripId}/expenses`, {

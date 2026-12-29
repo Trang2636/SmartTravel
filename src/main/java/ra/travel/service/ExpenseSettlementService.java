@@ -1,21 +1,26 @@
 package ra.travel.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ra.travel.dto.ExpenseDtos.ExpenseSummaryResponse;
+import ra.travel.dto.ExpenseDtos.MarkSettlementPaidRequest;
 import ra.travel.dto.ExpenseDtos.MemberBalanceDto;
 import ra.travel.dto.ExpenseDtos.SettlementSuggestionDto;
 import ra.travel.entity.ExpenseEntity;
+import ra.travel.entity.SettlementStatusEntity;
 import ra.travel.entity.TripMemberEntity;
 import ra.travel.exception.ResourceNotFoundException;
 import ra.travel.repository.ExpenseRepository;
+import ra.travel.repository.SettlementStatusRepository;
 import ra.travel.repository.TripMemberRepository;
 import ra.travel.repository.TripRepository;
 
@@ -28,14 +33,17 @@ public class ExpenseSettlementService {
     private final ExpenseRepository expenseRepository;
     private final TripRepository tripRepository;
     private final TripMemberRepository memberRepository;
+    private final SettlementStatusRepository settlementStatusRepository;
 
     public ExpenseSettlementService(
             ExpenseRepository expenseRepository,
             TripRepository tripRepository,
-            TripMemberRepository memberRepository) {
+            TripMemberRepository memberRepository,
+            SettlementStatusRepository settlementStatusRepository) {
         this.expenseRepository = expenseRepository;
         this.tripRepository = tripRepository;
         this.memberRepository = memberRepository;
+        this.settlementStatusRepository = settlementStatusRepository;
     }
 
     @Transactional(readOnly = true)
@@ -114,7 +122,7 @@ public class ExpenseSettlementService {
             balances.add(new MemberBalanceDto(memberId, paid, share, paid - share));
         }
 
-        List<SettlementSuggestionDto> settlements = computeGreedySettlements(balances);
+        List<SettlementSuggestionDto> settlements = computeGreedySettlements(tripId, balances);
         int memberCount = memberIds.size();
         long perPersonAverage = memberCount > 0 ? Math.round((double) totalExpense / memberCount) : 0L;
 
@@ -128,7 +136,47 @@ public class ExpenseSettlementService {
         );
     }
 
-    private List<SettlementSuggestionDto> computeGreedySettlements(List<MemberBalanceDto> balances) {
+    @Transactional
+    public ExpenseSummaryResponse markSettlementPaid(
+            Long tripId,
+            MarkSettlementPaidRequest request,
+            String actorEmail) {
+        if (!tripRepository.existsById(tripId)) {
+            throw new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + tripId);
+        }
+        String fromId = request.fromMemberId().trim();
+        String toId = request.toMemberId().trim();
+        if (fromId.equals(toId)) {
+            throw new IllegalArgumentException("Người trả và người nhận không thể trùng nhau.");
+        }
+
+        String key = fromId + "->" + toId;
+        boolean paid = request.paid() == null || request.paid();
+
+        SettlementStatusEntity entity = settlementStatusRepository
+                .findByTripIdAndSettlementKey(tripId, key)
+                .orElseGet(SettlementStatusEntity::new);
+        entity.setTripId(tripId);
+        entity.setSettlementKey(key);
+        entity.setFromMemberId(fromId);
+        entity.setToMemberId(toId);
+        entity.setAmount(request.amount());
+        entity.setPaid(paid);
+        entity.setPaidAt(paid ? Instant.now() : null);
+        entity.setUpdatedByEmail(actorEmail != null && !actorEmail.isBlank() ? actorEmail.trim() : null);
+        settlementStatusRepository.save(entity);
+
+        return summarizeTripExpenses(tripId);
+    }
+
+    private List<SettlementSuggestionDto> computeGreedySettlements(
+            Long tripId,
+            List<MemberBalanceDto> balances) {
+        Map<String, SettlementStatusEntity> savedStatuses = new LinkedHashMap<>();
+        for (SettlementStatusEntity status : settlementStatusRepository.findByTripId(tripId)) {
+            savedStatuses.put(status.getSettlementKey(), status);
+        }
+
         List<MemberAmount> debtors = new ArrayList<>();
         List<MemberAmount> creditors = new ArrayList<>();
 
@@ -158,12 +206,16 @@ public class ExpenseSettlementService {
 
             if (settleAmount > 0) {
                 String key = debtor.memberId + "->" + creditor.memberId;
+                SettlementStatusEntity saved = savedStatuses.get(key);
+                boolean isPaid = saved != null
+                        && saved.isPaid()
+                        && Objects.equals(saved.getAmount(), settleAmount);
                 settlements.add(new SettlementSuggestionDto(
                         key,
                         debtor.memberId,
                         creditor.memberId,
                         settleAmount,
-                        false
+                        isPaid
                 ));
                 debtor.amount -= settleAmount;
                 creditor.amount -= settleAmount;

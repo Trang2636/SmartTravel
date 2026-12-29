@@ -10,7 +10,11 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { fetchExpenseSummaryApi, type ExpenseSummaryDto } from '../services/expenseService';
+import {
+  fetchExpenseSummaryApi,
+  markSettlementPaidApi,
+  type ExpenseSummaryDto,
+} from '../services/expenseService';
 import type { Expense, ExpenseCategory, SettlementRecord, Trip } from '../types/travel';
 import { calculateBalancesAndSettlements, formatDateVN, formatVND } from '../utils/format';
 
@@ -189,11 +193,29 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
     }
   };
 
-  const handleConfirmMarkPaid = () => {
+  const handleConfirmMarkPaid = async () => {
     if (!confirmSettlement) return;
+    const target = confirmSettlement;
+    if (/^\d+$/.test(trip.id)) {
+      try {
+        const updated = await markSettlementPaidApi(trip.id, target);
+        if (updated) {
+          setRemoteSummary(updated);
+        }
+        setConfirmSettlement(null);
+        onNotify('success', 'Đã xác nhận trạng thái đã thanh toán.');
+      } catch (err) {
+        onNotify(
+          'error',
+          err instanceof Error ? err.message : 'Không thể cập nhật trạng thái thanh toán.'
+        );
+      }
+      return;
+    }
+
     setPaidSettlementKeys((prev) => {
       const next = new Set(prev);
-      next.add(confirmSettlement.id);
+      next.add(target.id);
       return next;
     });
     setConfirmSettlement(null);
