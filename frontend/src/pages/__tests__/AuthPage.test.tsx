@@ -4,9 +4,11 @@ import * as authService from '../../services/authService';
 import { AuthPage } from '../AuthPage';
 
 vi.mock('../../services/authService', () => ({
+  forgotPasswordApi: vi.fn(),
   loginApi: vi.fn(),
   registerApi: vi.fn(),
   resendVerificationApi: vi.fn(),
+  resetPasswordApi: vi.fn(),
   verifyEmailApi: vi.fn(),
 }));
 
@@ -247,5 +249,65 @@ describe('AuthPage — Login & Register Validation', () => {
     });
     expect(screen.getByLabelText('Họ và tên')).toHaveValue('Nguyễn An');
     expect(screen.getByLabelText('Email')).toHaveValue('dup@example.com');
+  });
+
+  // ---------------- FORGOT & RESET PASSWORD TESTS ----------------
+  it('Forgot Password: validates email, resets password, and returns to login', async () => {
+    vi.mocked(authService.forgotPasswordApi).mockResolvedValueOnce({
+      message: 'Nếu email tồn tại trong hệ thống, mã đặt lại mật khẩu đã được gửi.',
+      expiresInMinutes: 15,
+      debugResetCode: '112233',
+    });
+    vi.mocked(authService.resetPasswordApi).mockResolvedValueOnce({
+      message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.',
+    });
+
+    renderAuth('login');
+    fireEvent.click(screen.getByRole('button', { name: 'Quên mật khẩu?' }));
+
+    // Empty email rejected
+    fireEvent.click(screen.getByRole('button', { name: /Gửi mã đặt lại mật khẩu/i }));
+    expect(screen.getByText('Vui lòng nhập email.')).toBeInTheDocument();
+
+    // Invalid email rejected
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bad-email' } });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi mã đặt lại mật khẩu/i }));
+    expect(screen.getByText('Email không đúng định dạng.')).toBeInTheDocument();
+
+    // Valid email sends code
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'an@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi mã đặt lại mật khẩu/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Đặt lại mật khẩu' })).toBeInTheDocument();
+    });
+
+    // Mismatch & short password rejected
+    fireEvent.change(screen.getByLabelText('Mã xác nhận (6 chữ số)'), {
+      target: { value: '112233' },
+    });
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: '123' } });
+    fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu mới'), {
+      target: { value: '456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Đặt lại mật khẩu/i }));
+    expect(screen.getByText('Mật khẩu mới phải có ít nhất 6 ký tự.')).toBeInTheDocument();
+    expect(screen.getByText('Mật khẩu xác nhận không khớp.')).toBeInTheDocument();
+
+    // Valid reset succeeds
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'newpass123' } });
+    fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu mới'), {
+      target: { value: 'newpass123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Đặt lại mật khẩu/i }));
+
+    await waitFor(() => {
+      expect(authService.resetPasswordApi).toHaveBeenCalledWith(
+        'an@example.com',
+        '112233',
+        'newpass123'
+      );
+      expect(screen.getByText('Chào mừng trở lại!')).toBeInTheDocument();
+    });
   });
 });

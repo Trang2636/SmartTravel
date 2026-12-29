@@ -39,9 +39,33 @@ export async function resendVerificationApi(email: string): Promise<RegisterApiR
   });
 }
 
+export interface ForgotPasswordApiResponse {
+  message: string;
+  expiresInMinutes: number;
+  debugResetCode: string | null;
+}
+
 export async function loginApi(email: string, password: string): Promise<AuthUserDto> {
   return apiFetch<AuthUserDto>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function forgotPasswordApi(email: string): Promise<ForgotPasswordApiResponse> {
+  return apiFetch<ForgotPasswordApiResponse>('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPasswordApi(
+  email: string,
+  code: string,
+  newPassword: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ email, code, newPassword }),
   });
 }

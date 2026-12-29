@@ -41,6 +41,21 @@ public class MailService {
         sendOrLog(toEmail, subject, body);
     }
 
+    public void sendPasswordResetEmail(String toEmail, String userName, String resetCode, String token) {
+        String subject = "[Smart Travel Planner] Mã đặt lại mật khẩu";
+        String body = """
+                Xin chào %s,
+
+                Mã đặt lại mật khẩu của bạn là: %s
+                (Hoặc sử dụng token: %s)
+
+                Mã có hiệu lực trong 15 phút và chỉ sử dụng một lần.
+                Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.
+                """.formatted(userName, resetCode, token);
+
+        sendOrLog(toEmail, subject, body);
+    }
+
     public void sendInvitationEmail(
             String toEmail,
             String inviterEmail,
