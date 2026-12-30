@@ -8,7 +8,6 @@ import {
   INITIAL_FAVORITES,
   INITIAL_NOTIFICATIONS,
   INITIAL_TRIPS,
-  INITIAL_USER,
 } from './data/mockData';
 import { AuthPage } from './pages/AuthPage';
 import { CreateTripPage } from './pages/CreateTripPage';
@@ -22,7 +21,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { setApiAccessToken, setApiActorEmail } from './services/api';
 import { createExpenseApi, fetchExpensesApi } from './services/expenseService';
 import { fetchItineraryApi, generateItineraryApi } from './services/itineraryService';
-import { saveUserPreferencesApi } from './services/userService';
+import { fetchUserPreferencesApi, saveUserPreferencesApi } from './services/userService';
 import {
   acceptInvitationApi,
   declineInvitationApi,
@@ -45,6 +44,20 @@ import type {
   UserProfile,
 } from './types/travel';
 
+const GUEST_USER: UserProfile = {
+  name: '',
+  email: '',
+  phone: '',
+  avatar: '',
+  notifications: {
+    emailInvites: true,
+    itineraryReminders: true,
+    expenseUpdates: true,
+  },
+  language: 'Tiếng Việt',
+  currency: 'VND (₫)',
+};
+
 export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
@@ -55,7 +68,7 @@ export function App() {
   const [expenses, setExpenses] = useState<Expense[]>(INITIAL_EXPENSES);
   const [favorites, setFavorites] = useState<FavoritePlace[]>(INITIAL_FAVORITES);
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+  const [user, setUser] = useState<UserProfile>(GUEST_USER);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Quick prefill for Create Trip from Destination Cards
@@ -267,7 +280,7 @@ export function App() {
           onAuthSuccess={({ name, email, isNewUser, accessToken }) => {
             setApiActorEmail(email);
             setApiAccessToken(accessToken ?? '');
-            setUser((prev) => ({ ...prev, name, email }));
+            setUser({ ...GUEST_USER, name, email });
             setIsAuthenticated(true);
             setTrips([]);
             setActiveTripId('');
@@ -276,6 +289,25 @@ export function App() {
             setNotifications([]);
             setShowAuth(false);
             setActiveTab('dashboard');
+            fetchUserPreferencesApi(email)
+              .then((prefs) => {
+                setUser((prev) => ({
+                  ...prev,
+                  name: prefs.name || prev.name,
+                  phone: prefs.phone || '',
+                  avatar: prefs.avatar || '',
+                  language: prefs.language || prev.language,
+                  currency: prefs.currency || prev.currency,
+                  notifications: {
+                    emailInvites: prefs.emailInvites,
+                    itineraryReminders: prefs.itineraryReminders,
+                    expenseUpdates: prefs.expenseUpdates,
+                  },
+                }));
+              })
+              .catch(() => {
+                // Keep initial authenticated profile when offline
+              });
             notify(
               'success',
               isNewUser
@@ -312,6 +344,7 @@ export function App() {
           notify('info', 'Đã chuyển chuyến đi hiện tại.');
         }}
         user={user}
+        isAuthenticated={isAuthenticated}
         notifications={notifications}
         onMarkAllNotificationsRead={() =>
           setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
@@ -321,10 +354,25 @@ export function App() {
           setAuthMode(mode);
           setShowAuth(true);
         }}
+        onLogout={() => {
+          setApiActorEmail('');
+          setApiAccessToken('');
+          setIsAuthenticated(false);
+          setUser(GUEST_USER);
+          setTrips(INITIAL_TRIPS);
+          setActiveTripId(INITIAL_TRIPS[0].id);
+          setExpenses(INITIAL_EXPENSES);
+          setFavorites(INITIAL_FAVORITES);
+          setNotifications(INITIAL_NOTIFICATIONS);
+          setActiveTab('dashboard');
+          setShowAuth(false);
+          notify('info', 'Bạn đã đăng xuất.');
+        }}
       >
         {activeTab === 'dashboard' && (
           <DashboardPage
             user={user}
+            isAuthenticated={isAuthenticated}
             trips={trips}
             notifications={notifications}
             onNavigate={setActiveTab}
@@ -448,25 +496,37 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsPage
             user={user}
+            isAuthenticated={isAuthenticated}
             onUpdateUser={async (updatedUser) => {
-              setUser(updatedUser);
-              try {
-                await saveUserPreferencesApi(updatedUser, activeTrip?.preferences ?? []);
-              } catch {
-                // Keep local state when backend is offline
-              }
+              const saved = await saveUserPreferencesApi(updatedUser, activeTrip?.preferences ?? []);
+              setUser((prev) => ({
+                ...prev,
+                name: saved.name || updatedUser.name,
+                phone: saved.phone ?? updatedUser.phone,
+                avatar: saved.avatar ?? updatedUser.avatar,
+                notifications: {
+                  emailInvites: saved.emailInvites,
+                  itineraryReminders: saved.itineraryReminders,
+                  expenseUpdates: saved.expenseUpdates,
+                },
+              }));
+            }}
+            onGoToAuth={(mode = 'login') => {
+              setAuthMode(mode);
+              setShowAuth(true);
             }}
             onLogout={() => {
               setApiActorEmail('');
               setApiAccessToken('');
               setIsAuthenticated(false);
+              setUser(GUEST_USER);
               setTrips(INITIAL_TRIPS);
               setActiveTripId(INITIAL_TRIPS[0].id);
               setExpenses(INITIAL_EXPENSES);
               setFavorites(INITIAL_FAVORITES);
               setNotifications(INITIAL_NOTIFICATIONS);
-              setAuthMode('login');
-              setShowAuth(true);
+              setActiveTab('dashboard');
+              setShowAuth(false);
               notify('info', 'Bạn đã đăng xuất.');
             }}
             onNotify={notify}

@@ -30,14 +30,15 @@ public class UserPreferenceController {
                 .map(this::toDto)
                 .orElseGet(() -> new UserPreferencesDto(
                         normalized,
-                        "Nguyễn An",
-                        "0912 345 678",
+                        "Người dùng",
+                        "",
                         "Tiếng Việt",
                         "VND (₫)",
                         true,
                         true,
                         true,
-                        new ArrayList<>()
+                        new ArrayList<>(),
+                        ""
                 ));
     }
 
@@ -62,6 +63,13 @@ public class UserPreferenceController {
         }
         if (request.phone() != null) {
             user.setPhone(request.phone().trim());
+        }
+        if (request.avatar() != null) {
+            String trimmedAvatar = request.avatar().trim();
+            if (trimmedAvatar.length() > 65000) {
+                throw new IllegalArgumentException("Ảnh đại diện vượt quá kích thước cho phép.");
+            }
+            user.setAvatar(trimmedAvatar);
         }
         if (request.language() != null && !request.language().isBlank()) {
             user.setPreferredLanguage(request.language().trim());
@@ -89,7 +97,8 @@ public class UserPreferenceController {
                 u.isNotifyEmailInvites(),
                 u.isNotifyItineraryReminders(),
                 u.isNotifyExpenseUpdates(),
-                new ArrayList<>(u.getDefaultPreferences())
+                new ArrayList<>(u.getDefaultPreferences()),
+                u.getAvatar() != null ? u.getAvatar() : ""
         );
     }
 }

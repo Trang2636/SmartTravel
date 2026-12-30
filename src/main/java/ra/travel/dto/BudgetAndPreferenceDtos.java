@@ -38,6 +38,20 @@ public class BudgetAndPreferenceDtos {
             boolean emailInvites,
             boolean itineraryReminders,
             boolean expenseUpdates,
-            List<String> defaultPreferences
-    ) {}
+            List<String> defaultPreferences,
+            String avatar
+    ) {
+        public UserPreferencesDto(
+                String email,
+                String name,
+                String phone,
+                String language,
+                String currency,
+                boolean emailInvites,
+                boolean itineraryReminders,
+                boolean expenseUpdates,
+                List<String> defaultPreferences) {
+            this(email, name, phone, language, currency, emailInvites, itineraryReminders, expenseUpdates, defaultPreferences, "");
+        }
+    }
 }

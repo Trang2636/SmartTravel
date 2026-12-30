@@ -16,6 +16,7 @@ import { formatDateVN, formatVND } from '../utils/format';
 
 interface DashboardPageProps {
   user: UserProfile;
+  isAuthenticated: boolean;
   trips: Trip[];
   notifications: NotificationItem[];
   onNavigate: (tab: NavTab) => void;
@@ -26,6 +27,7 @@ interface DashboardPageProps {
 
 export function DashboardPage({
   user,
+  isAuthenticated,
   trips,
   notifications,
   onNavigate,
@@ -50,7 +52,9 @@ export function DashboardPage({
             Smart Travel Planner
           </span>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
-            Chào mừng bạn trở lại, {user.name}!
+            {isAuthenticated && user.name
+              ? `Chào mừng bạn trở lại, ${user.name}!`
+              : 'Chào mừng bạn trở lại!'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Lập kế hoạch thông minh, đi cùng nhau và kiểm soát chi tiêu minh bạch.

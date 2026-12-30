@@ -66,16 +66,19 @@ class TripBudgetAndPreferencesTest {
                         true,
                         false,
                         true,
-                        List.of("Ẩm thực", "Mua sắm")
+                        List.of("Ẩm thực", "Mua sắm"),
+                        "data:image/jpeg;base64,ZmFrZQ=="
                 )
         );
 
         assertThat(saved.name()).isEqualTo("Lê Chi");
         assertThat(saved.itineraryReminders()).isFalse();
+        assertThat(saved.avatar()).isEqualTo("data:image/jpeg;base64,ZmFrZQ==");
         assertThat(saved.defaultPreferences()).containsExactly("Ẩm thực", "Mua sắm");
 
         UserPreferencesDto fetched = userPreferenceController.getPreferences("pref.user@example.com");
         assertThat(fetched.phone()).isEqualTo("0988777666");
+        assertThat(fetched.avatar()).isEqualTo("data:image/jpeg;base64,ZmFrZQ==");
         assertThat(fetched.defaultPreferences()).containsExactly("Ẩm thực", "Mua sắm");
     }
 }

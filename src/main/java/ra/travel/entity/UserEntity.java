@@ -38,6 +38,9 @@ public class UserEntity {
     @Column(length = 30)
     private String phone = "";
 
+    @Column(columnDefinition = "TEXT")
+    private String avatar = "";
+
     @Column(length = 40)
     private String preferredLanguage = "Tiếng Việt";
 
@@ -78,6 +81,9 @@ public class UserEntity {
 
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
+
+    public String getAvatar() { return avatar; }
+    public void setAvatar(String avatar) { this.avatar = avatar; }
 
     public String getPreferredLanguage() { return preferredLanguage; }
     public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }

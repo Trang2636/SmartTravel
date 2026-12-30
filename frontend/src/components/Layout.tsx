@@ -7,6 +7,7 @@ import {
   Heart,
   LayoutDashboard,
   LogIn,
+  LogOut,
   MapPin,
   Menu,
   Plus,
@@ -26,10 +27,12 @@ interface LayoutProps {
   activeTrip: Trip | null;
   onSelectActiveTrip: (tripId: string) => void;
   user: UserProfile;
+  isAuthenticated: boolean;
   notifications: NotificationItem[];
   onMarkAllNotificationsRead: () => void;
   onOpenInvitePreview: (notif: NotificationItem) => void;
   onGoToAuth: (mode?: 'login' | 'register') => void;
+  onLogout: () => void;
   children: React.ReactNode;
 }
 
@@ -50,10 +53,12 @@ export function Layout({
   activeTrip,
   onSelectActiveTrip,
   user,
+  isAuthenticated,
   notifications,
   onMarkAllNotificationsRead,
   onOpenInvitePreview,
   onGoToAuth,
+  onLogout,
   children,
 }: LayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -141,34 +146,55 @@ export function Layout({
 
         {/* User Profile & Auth Switch Footer */}
         <div className="space-y-1.5 border-t border-slate-100 p-3">
-          <button
-            onClick={() => handleNavClick('settings')}
-            className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-slate-50 ${
-              collapsed ? 'justify-center' : ''
-            }`}
-          >
-            <img
-              src={user.avatar}
-              alt={user.name}
-              className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-pink-50"
-            />
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#0F172A]">{user.name}</p>
-                <p className="truncate text-xs text-slate-500">{user.email}</p>
-              </div>
-            )}
-          </button>
-          <button
-            onClick={() => onGoToAuth('login')}
-            title="Trang Đăng nhập / Đăng ký"
-            className={`flex w-full items-center gap-2.5 rounded-xl border border-pink-200/80 bg-[#FDF2F8] px-3 py-2 text-xs font-semibold text-[#EC4899] transition-colors hover:bg-pink-100/70 ${
-              collapsed ? 'justify-center px-0' : ''
-            }`}
-          >
-            <LogIn className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>Đăng nhập / Đăng ký</span>}
-          </button>
+          {isAuthenticated ? (
+            <>
+              <button
+                onClick={() => handleNavClick('settings')}
+                className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-slate-50 ${
+                  collapsed ? 'justify-center' : ''
+                }`}
+              >
+                {user.avatar ? (
+                  <img
+                    src={user.avatar}
+                    alt={user.name}
+                    className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-pink-50"
+                  />
+                ) : (
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FDF2F8] text-sm font-bold text-[#EC4899] ring-2 ring-pink-50">
+                    {(user.name || 'U').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                {!collapsed && (
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-[#0F172A]">{user.name}</p>
+                    <p className="truncate text-xs text-slate-500">{user.email}</p>
+                  </div>
+                )}
+              </button>
+              <button
+                onClick={onLogout}
+                title="Đăng xuất"
+                className={`flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 ${
+                  collapsed ? 'justify-center px-0' : ''
+                }`}
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                {!collapsed && <span>Đăng xuất</span>}
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => onGoToAuth('login')}
+              title="Đăng nhập / Đăng ký"
+              className={`flex w-full items-center gap-2.5 rounded-xl border border-pink-200/80 bg-[#FDF2F8] px-3 py-2.5 text-xs font-semibold text-[#EC4899] transition-colors hover:bg-pink-100/70 ${
+                collapsed ? 'justify-center px-0' : ''
+              }`}
+            >
+              <LogIn className="h-4 w-4 shrink-0" />
+              {!collapsed && <span>Đăng nhập / Đăng ký</span>}
+            </button>
+          )}
         </div>
       </aside>
 
@@ -224,16 +250,29 @@ export function Layout({
               })}
             </nav>
             <div className="border-t border-slate-100 p-3">
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onGoToAuth('login');
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-pink-200 bg-[#FDF2F8] px-4 py-2.5 text-sm font-semibold text-[#EC4899]"
-              >
-                <LogIn className="h-4 w-4" />
-                <span>Đăng nhập / Đăng ký</span>
-              </button>
+              {isAuthenticated ? (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Đăng xuất ({user.name})</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onGoToAuth('login');
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-pink-200 bg-[#FDF2F8] px-4 py-2.5 text-sm font-semibold text-[#EC4899]"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>Đăng nhập / Đăng ký</span>
+                </button>
+              )}
             </div>
           </aside>
         </div>

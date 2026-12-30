@@ -11,6 +11,7 @@ export interface UserPreferencesPayload {
   itineraryReminders: boolean;
   expenseUpdates: boolean;
   defaultPreferences: string[];
+  avatar?: string;
 }
 
 export async function fetchUserPreferencesApi(email: string): Promise<UserPreferencesPayload> {
@@ -35,6 +36,7 @@ export async function saveUserPreferencesApi(
       itineraryReminders: user.notifications.itineraryReminders,
       expenseUpdates: user.notifications.expenseUpdates,
       defaultPreferences,
+      avatar: user.avatar ?? '',
     }),
   });
 }
