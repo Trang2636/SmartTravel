@@ -28,8 +28,8 @@ class InvitationApiTest {
                 new TripRequest(
                         "Đà Lạt Nhóm Bạn",
                         "Đà Lạt",
-                        LocalDate.of(2026, 8, 1),
-                        LocalDate.of(2026, 8, 4),
+                        LocalDate.of(2028, 8, 1),
+                        LocalDate.of(2028, 8, 4),
                         3,
                         15000000L,
                         null, null, null, null, null, null, null, null,

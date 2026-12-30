@@ -1,5 +1,7 @@
 package ra.travel.service;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -47,9 +49,7 @@ public class TripService {
 
     @Transactional
     public TripResponse createTrip(TripRequest request) {
-        if (request.endDate().isBefore(request.startDate())) {
-            throw new IllegalArgumentException("Ngày kết thúc không được trước ngày khởi hành");
-        }
+        validateTripDatesAndBudget(request);
 
         TripEntity entity = new TripEntity();
         entity.setTitle(request.title().trim());
@@ -107,6 +107,37 @@ public class TripService {
 
         TripEntity saved = tripRepository.save(entity);
         return toResponse(saved);
+    }
+
+    private void validateTripDatesAndBudget(TripRequest request) {
+        LocalDate today = LocalDate.now();
+        if (request.startDate().isBefore(today)) {
+            throw new IllegalArgumentException("Ngày khởi hành phải từ hôm nay trở đi");
+        }
+        if (request.endDate().isBefore(request.startDate())) {
+            throw new IllegalArgumentException("Ngày kết thúc không được trước ngày khởi hành");
+        }
+        long durationDays = ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
+        if (durationDays > 60) {
+            throw new IllegalArgumentException("Thời lượng chuyến đi tối đa là 60 ngày");
+        }
+
+        long accommodation = request.accommodationBudget() != null
+                ? request.accommodationBudget()
+                : Math.round(request.totalBudget() * 0.35);
+        long food = request.foodBudget() != null
+                ? request.foodBudget()
+                : Math.round(request.totalBudget() * 0.28);
+        long transport = request.transportBudget() != null
+                ? request.transportBudget()
+                : Math.round(request.totalBudget() * 0.22);
+        long activities = request.activitiesBudget() != null
+                ? request.activitiesBudget()
+                : Math.round(request.totalBudget() * 0.15);
+
+        if (accommodation + food + transport + activities > request.totalBudget()) {
+            throw new IllegalArgumentException("Tổng phân bổ 4 hạng mục không được vượt quá tổng ngân sách");
+        }
     }
 
     @Transactional

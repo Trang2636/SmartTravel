@@ -30,8 +30,8 @@ class TripBudgetAndPreferencesTest {
                 new TripRequest(
                         "Đà Lạt 3N2Đ",
                         "Đà Lạt",
-                        LocalDate.of(2026, 6, 1),
-                        LocalDate.of(2026, 6, 3),
+                        LocalDate.of(2028, 6, 1),
+                        LocalDate.of(2028, 6, 3),
                         3,
                         12000000L,
                         null, null, null, null, null, null, null, null,

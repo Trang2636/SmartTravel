@@ -39,8 +39,8 @@ class TripAccessControlTest {
                 new TripRequest(
                         "Đà Nẵng 3N2Đ",
                         "Đà Nẵng",
-                        LocalDate.of(2026, 9, 1),
-                        LocalDate.of(2026, 9, 3),
+                        LocalDate.of(2028, 9, 1),
+                        LocalDate.of(2028, 9, 3),
                         3,
                         12000000L,
                         null, null, null, null, null, null, null, null,

@@ -43,6 +43,16 @@ const STEPS = [
   { num: 4, label: 'Xem lại & Tạo lịch trình' },
 ];
 
+function getIsoDateOffset(daysFromToday: number): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + daysFromToday);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export function CreateTripPage({
   initialDestination = 'Đà Lạt, Lâm Đồng',
   initialBudget = 15000000,
@@ -55,8 +65,8 @@ export function CreateTripPage({
   // Step 1
   const [title, setTitle] = useState('Khám phá Đà Lạt mùa hè');
   const [destination, setDestination] = useState(initialDestination);
-  const [startDate, setStartDate] = useState('2026-05-12');
-  const [endDate, setEndDate] = useState('2026-05-15');
+  const [startDate, setStartDate] = useState(() => getIsoDateOffset(7));
+  const [endDate, setEndDate] = useState(() => getIsoDateOffset(10));
   const [memberCount, setMemberCount] = useState(3);
 
   const clearFieldError = (field: string) => {
@@ -68,10 +78,11 @@ export function CreateTripPage({
     });
   };
 
-  const validateTripInputs = (): boolean => {
+  const collectErrors = (): Record<string, string> => {
     const errors: Record<string, string> = {};
     const trimmedTitle = title.trim();
     const trimmedDest = destination.trim();
+    const today = getIsoDateOffset(0);
 
     if (!trimmedTitle) {
       errors.title = 'Tên chuyến đi không được để trống.';
@@ -87,27 +98,70 @@ export function CreateTripPage({
 
     if (!startDate) {
       errors.startDate = 'Vui lòng chọn ngày khởi hành.';
+    } else if (startDate < today) {
+      errors.startDate = 'Ngày khởi hành phải từ hôm nay trở đi.';
     }
+
     if (!endDate) {
       errors.endDate = 'Vui lòng chọn ngày kết thúc.';
     } else if (startDate && endDate < startDate) {
       errors.endDate = 'Ngày kết thúc không được trước ngày khởi hành.';
+    } else if (startDate && endDate >= startDate) {
+      const startMs = new Date(`${startDate}T00:00:00`).getTime();
+      const endMs = new Date(`${endDate}T00:00:00`).getTime();
+      const days = Math.round((endMs - startMs) / 86400000) + 1;
+      if (days > 60) {
+        errors.endDate = 'Thời lượng chuyến đi tối đa là 60 ngày.';
+      }
     }
 
-    if (!Number.isFinite(memberCount) || memberCount < 1 || memberCount > 50) {
+    if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount > 50) {
       errors.memberCount = 'Số lượng thành viên phải từ 1 đến 50.';
     }
 
-    if (!Number.isFinite(totalBudget) || totalBudget < 0 || totalBudget > 100000000000) {
-      errors.totalBudget = 'Tổng ngân sách phải từ 0 đến 100 tỷ VND.';
+    if (!Number.isFinite(totalBudget) || totalBudget < 100000 || totalBudget > 100000000000) {
+      errors.totalBudget = 'Tổng ngân sách phải từ 100.000 ₫ đến 100 tỷ VND.';
     }
 
+    const allocatedTotal =
+      breakdown.accommodation + breakdown.food + breakdown.transport + breakdown.activities;
+    if (Number.isFinite(totalBudget) && allocatedTotal > totalBudget) {
+      errors.breakdown = `Tổng phân bổ (${formatVND(allocatedTotal)}) không được vượt quá tổng ngân sách (${formatVND(totalBudget)}).`;
+    }
+
+    if (preferences.length === 0) {
+      errors.preferences = 'Vui lòng chọn ít nhất một sở thích du lịch.';
+    }
+
+    return errors;
+  };
+
+  const validateStep = (targetStep: number): boolean => {
+    const allErrors = collectErrors();
+    const stepKeys: Record<number, string[]> = {
+      1: ['title', 'destination', 'startDate', 'endDate', 'memberCount'],
+      2: ['totalBudget', 'breakdown'],
+      3: ['preferences'],
+    };
+    const keys = stepKeys[targetStep] ?? [];
+    const scopedErrors: Record<string, string> = {};
+    keys.forEach((k) => {
+      if (allErrors[k]) scopedErrors[k] = allErrors[k];
+    });
+    setFieldErrors(scopedErrors);
+    return Object.keys(scopedErrors).length === 0;
+  };
+
+  const validateTripInputs = (): boolean => {
+    const errors = collectErrors();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       if (errors.title || errors.destination || errors.startDate || errors.endDate || errors.memberCount) {
         setStep(1);
-      } else if (errors.totalBudget) {
+      } else if (errors.totalBudget || errors.breakdown) {
         setStep(2);
+      } else if (errors.preferences) {
+        setStep(3);
       }
       return false;
     }
@@ -133,20 +187,25 @@ export function CreateTripPage({
   const budgetPerPerson = Math.round(totalBudget / Math.max(1, memberCount));
 
   const togglePreference = (pref: string) => {
+    clearFieldError('preferences');
     setPreferences((prev) =>
       prev.includes(pref) ? prev.filter((p) => p !== pref) : [...prev, pref]
     );
   };
 
   const handleTotalBudgetChange = (val: number) => {
-    const safeVal = Math.max(500000, val || 0);
+    clearFieldError('totalBudget');
+    clearFieldError('breakdown');
+    const safeVal = Number.isFinite(val) ? val : 0;
     setTotalBudget(safeVal);
-    setBreakdown({
-      accommodation: Math.round(safeVal * 0.35),
-      food: Math.round(safeVal * 0.28),
-      transport: Math.round(safeVal * 0.22),
-      activities: Math.round(safeVal * 0.15),
-    });
+    if (safeVal > 0) {
+      setBreakdown({
+        accommodation: Math.round(safeVal * 0.35),
+        food: Math.round(safeVal * 0.28),
+        transport: Math.round(safeVal * 0.22),
+        activities: Math.round(safeVal * 0.15),
+      });
+    }
   };
 
   const handleGenerateAI = () => {
@@ -370,20 +429,31 @@ export function CreateTripPage({
                   )}
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label htmlFor="trip-member-count" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Số lượng thành viên
                   </label>
                   <div className="relative">
                     <Users className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                     <input
+                      id="trip-member-count"
                       type="number"
                       min={1}
-                      max={20}
+                      max={50}
                       value={memberCount}
-                      onChange={(e) => setMemberCount(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm focus:border-[#EC4899] focus:outline-none"
+                      onChange={(e) => {
+                        setMemberCount(Number(e.target.value));
+                        clearFieldError('memberCount');
+                      }}
+                      className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:outline-none ${
+                        fieldErrors.memberCount
+                          ? 'border-rose-400'
+                          : 'border-slate-200 focus:border-[#EC4899]'
+                      }`}
                     />
                   </div>
+                  {fieldErrors.memberCount && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.memberCount}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -394,16 +464,25 @@ export function CreateTripPage({
               <h2 className="text-lg font-bold text-[#0F172A]">Bước 2: Ngân sách dự kiến</h2>
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="sm:col-span-2">
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  <label htmlFor="trip-total-budget" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Tổng ngân sách
                   </label>
                   <input
+                    id="trip-total-budget"
                     type="number"
+                    min={100000}
                     step={500000}
                     value={totalBudget}
                     onChange={(e) => handleTotalBudgetChange(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold focus:border-[#EC4899] focus:outline-none"
+                    className={`w-full rounded-xl border px-4 py-2.5 text-sm font-semibold focus:outline-none ${
+                      fieldErrors.totalBudget
+                        ? 'border-rose-400'
+                        : 'border-slate-200 focus:border-[#EC4899]'
+                    }`}
                   />
+                  {fieldErrors.totalBudget && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.totalBudget}</p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -452,20 +531,24 @@ export function CreateTripPage({
                       <input
                         type="range"
                         min={0}
-                        max={totalBudget}
+                        max={Math.max(0, totalBudget)}
                         step={100000}
                         value={breakdown[item.key]}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          clearFieldError('breakdown');
                           setBreakdown((prev) => ({
                             ...prev,
                             [item.key]: Number(e.target.value),
-                          }))
-                        }
+                          }));
+                        }}
                         className="mt-2 w-full accent-[#EC4899]"
                       />
                     </div>
                   );
                 })}
+                {fieldErrors.breakdown && (
+                  <p className="text-xs font-medium text-rose-600">{fieldErrors.breakdown}</p>
+                )}
               </div>
             </div>
           )}
@@ -517,6 +600,9 @@ export function CreateTripPage({
                   );
                 })}
               </div>
+              {fieldErrors.preferences && (
+                <p className="mt-3 text-xs font-medium text-rose-600">{fieldErrors.preferences}</p>
+              )}
             </div>
           )}
 
@@ -578,7 +664,11 @@ export function CreateTripPage({
             {step < 4 ? (
               <button
                 type="button"
-                onClick={() => setStep((s) => Math.min(4, s + 1))}
+                onClick={() => {
+                  if (validateStep(step)) {
+                    setStep((s) => Math.min(4, s + 1));
+                  }
+                }}
                 className="rounded-xl bg-[#EC4899] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#DB2777]"
               >
                 Tiếp tục

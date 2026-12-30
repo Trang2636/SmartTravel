@@ -25,8 +25,8 @@ class TripServiceTest {
         TripRequest request = new TripRequest(
                 "Khám phá Đà Lạt mùa hè",
                 "Đà Lạt, Lâm Đồng",
-                LocalDate.of(2026, 5, 12),
-                LocalDate.of(2026, 5, 15),
+                LocalDate.of(2028, 5, 12),
+                LocalDate.of(2028, 5, 15),
                 3,
                 15000000L,
                 null,
@@ -58,8 +58,8 @@ class TripServiceTest {
         TripRequest invalid = new TripRequest(
                 "Chuyến đi lỗi ngày",
                 "Hội An",
-                LocalDate.of(2026, 6, 15),
-                LocalDate.of(2026, 6, 10),
+                LocalDate.of(2028, 6, 15),
+                LocalDate.of(2028, 6, 10),
                 2,
                 8000000L,
                 null,
@@ -83,8 +83,8 @@ class TripServiceTest {
         TripRequest request = new TripRequest(
                 "Phú Quốc 3N2Đ",
                 "Phú Quốc",
-                LocalDate.of(2026, 7, 1),
-                LocalDate.of(2026, 7, 3),
+                LocalDate.of(2028, 7, 1),
+                LocalDate.of(2028, 7, 3),
                 4,
                 20000000L,
                 null,
@@ -104,8 +104,8 @@ class TripServiceTest {
                 new TripRequest(
                         "Phú Quốc 4N3Đ (Cập nhật)",
                         "Phú Quốc, Kiên Giang",
-                        LocalDate.of(2026, 7, 1),
-                        LocalDate.of(2026, 7, 4),
+                        LocalDate.of(2028, 7, 1),
+                        LocalDate.of(2028, 7, 4),
                         5,
                         25000000L,
                         "Sắp diễn ra",

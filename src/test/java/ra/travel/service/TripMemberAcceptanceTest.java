@@ -37,8 +37,8 @@ class TripMemberAcceptanceTest {
                 new TripRequest(
                         "Hội An 3N2Đ",
                         "Hội An, Quảng Nam",
-                        LocalDate.of(2026, 9, 10),
-                        LocalDate.of(2026, 9, 12),
+                        LocalDate.of(2028, 9, 10),
+                        LocalDate.of(2028, 9, 12),
                         3,
                         12000000L,
                         null, null, null, null, null, null, null, null,
@@ -91,8 +91,8 @@ class TripMemberAcceptanceTest {
                 new TripRequest(
                         "Sa Pa 2N1Đ",
                         "Sa Pa",
-                        LocalDate.of(2026, 10, 1),
-                        LocalDate.of(2026, 10, 2),
+                        LocalDate.of(2028, 10, 1),
+                        LocalDate.of(2028, 10, 2),
                         2,
                         8000000L,
                         null, null, null, null, null, null, null, null,

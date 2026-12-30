@@ -31,8 +31,8 @@ class ExpenseServiceTest {
                 new TripRequest(
                         "Đà Lạt 4N3Đ",
                         "Đà Lạt",
-                        LocalDate.of(2026, 5, 12),
-                        LocalDate.of(2026, 5, 15),
+                        LocalDate.of(2028, 5, 12),
+                        LocalDate.of(2028, 5, 15),
                         3,
                         15000000L,
                         null, null, null, null, null, null, null, null,
@@ -48,7 +48,7 @@ class ExpenseServiceTest {
                         "m1",
                         List.of("m1", "m2", "m3"),
                         null,
-                        LocalDate.of(2026, 5, 12),
+                        LocalDate.of(2028, 5, 12),
                         "Khách sạn",
                         "Đặt cọc 3 người"
                 )
@@ -64,7 +64,7 @@ class ExpenseServiceTest {
                         "m2",
                         List.of("m1", "m2", "m3"),
                         Map.of("m1", 250000L, "m2", 200000L, "m3", 150000L),
-                        LocalDate.of(2026, 5, 13),
+                        LocalDate.of(2028, 5, 13),
                         "Ăn uống",
                         null
                 )
@@ -83,8 +83,8 @@ class ExpenseServiceTest {
                 new TripRequest(
                         "Phú Quốc",
                         "Phú Quốc",
-                        LocalDate.of(2026, 6, 1),
-                        LocalDate.of(2026, 6, 3),
+                        LocalDate.of(2028, 6, 1),
+                        LocalDate.of(2028, 6, 3),
                         2,
                         10000000L,
                         null, null, null, null, null, null, null, null,
@@ -100,7 +100,7 @@ class ExpenseServiceTest {
                         "m1",
                         List.of("m1", "m2"),
                         Map.of("m1", 100000L, "m2", 100000L),
-                        LocalDate.of(2026, 6, 1),
+                        LocalDate.of(2028, 6, 1),
                         "Di chuyển",
                         null
                 )

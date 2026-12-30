@@ -3,6 +3,7 @@ package ra.travel.dto;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
@@ -29,7 +30,7 @@ public record TripRequest(
         Integer memberCount,
 
         @NotNull(message = "Tổng ngân sách không được để trống")
-        @Min(value = 0, message = "Tổng ngân sách không được âm")
+        @Min(value = 100000, message = "Tổng ngân sách tối thiểu là 100.000 ₫")
         @Max(value = 100000000000L, message = "Tổng ngân sách vượt quá giới hạn cho phép")
         Long totalBudget,
 
@@ -37,10 +38,15 @@ public record TripRequest(
         String image,
         Double centerLng,
         Double centerLat,
+        @Min(value = 0, message = "Ngân sách lưu trú không được âm")
         Long accommodationBudget,
+        @Min(value = 0, message = "Ngân sách ẩm thực không được âm")
         Long foodBudget,
+        @Min(value = 0, message = "Ngân sách di chuyển không được âm")
         Long transportBudget,
+        @Min(value = 0, message = "Ngân sách hoạt động không được âm")
         Long activitiesBudget,
+        @NotEmpty(message = "Vui lòng chọn ít nhất một sở thích du lịch")
         List<String> preferences,
         String ownerEmail
 ) {

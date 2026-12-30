@@ -57,8 +57,8 @@ class ApiIntegrationRegressionTest {
                                 {
                                   "title": "",
                                   "destination": "Đà Lạt",
-                                  "startDate": "2026-05-12",
-                                  "endDate": "2026-05-15",
+                                  "startDate": "2028-05-12",
+                                  "endDate": "2028-05-15",
                                   "memberCount": 0,
                                   "totalBudget": 1000000
                                 }
@@ -135,10 +135,11 @@ class ApiIntegrationRegressionTest {
                                 {
                                   "title": "Nha Trang 3N2Đ",
                                   "destination": "Nha Trang",
-                                  "startDate": "2026-07-10",
-                                  "endDate": "2026-07-12",
+                                  "startDate": "2028-07-10",
+                                  "endDate": "2028-07-12",
                                   "memberCount": 2,
                                   "totalBudget": 10000000,
+                                  "preferences": ["Ẩm thực"],
                                   "ownerEmail": "owner.e2e@example.com"
                                 }
                                 """))
@@ -209,7 +210,7 @@ class ApiIntegrationRegressionTest {
                                   "amount": 0,
                                   "paidById": "m1",
                                   "participantIds": ["m1", "m2"],
-                                  "date": "2026-07-10",
+                                  "date": "2028-07-10",
                                   "category": "Ăn uống"
                                 }
                                 """))
@@ -223,7 +224,7 @@ class ApiIntegrationRegressionTest {
                                   "amount": 600000,
                                   "paidById": "m1",
                                   "participantIds": ["m1", "m2"],
-                                  "date": "2026-07-10",
+                                  "date": "2028-07-10",
                                   "category": "Ăn uống"
                                 }
                                 """))

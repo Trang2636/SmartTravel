@@ -61,10 +61,11 @@ class AuthTokenSecurityTest {
                                 {
                                   "title": "Đà Lạt Riêng Tư",
                                   "destination": "Đà Lạt",
-                                  "startDate": "2026-08-10",
-                                  "endDate": "2026-08-12",
+                                  "startDate": "2028-08-10",
+                                  "endDate": "2028-08-12",
                                   "memberCount": 2,
                                   "totalBudget": 8000000,
+                                  "preferences": ["Ẩm thực"],
                                   "ownerEmail": "token.owner@example.com"
                                 }
                                 """))

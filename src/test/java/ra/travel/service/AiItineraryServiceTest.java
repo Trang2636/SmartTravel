@@ -33,8 +33,8 @@ class AiItineraryServiceTest {
                 new TripRequest(
                         "Đà Lạt 3N2Đ",
                         "Đà Lạt, Lâm Đồng",
-                        LocalDate.of(2026, 5, 12),
-                        LocalDate.of(2026, 5, 14),
+                        LocalDate.of(2028, 5, 12),
+                        LocalDate.of(2028, 5, 14),
                         3,
                         12000000L,
                         null, null, null, null, null, null, null, null,
@@ -46,8 +46,8 @@ class AiItineraryServiceTest {
                 trip.id(),
                 new GenerateItineraryRequest(
                         "Đà Lạt, Lâm Đồng",
-                        LocalDate.of(2026, 5, 12),
-                        LocalDate.of(2026, 5, 14),
+                        LocalDate.of(2028, 5, 12),
+                        LocalDate.of(2028, 5, 14),
                         12000000L,
                         3,
                         List.of("Thiên nhiên", "Ẩm thực")
@@ -65,8 +65,8 @@ class AiItineraryServiceTest {
                 new TripRequest(
                         "Đà Lạt 2N1Đ",
                         "Đà Lạt",
-                        LocalDate.of(2026, 6, 10),
-                        LocalDate.of(2026, 6, 11),
+                        LocalDate.of(2028, 6, 10),
+                        LocalDate.of(2028, 6, 11),
                         2,
                         10000000L,
                         null, null, null, null, null, null, null, null,
