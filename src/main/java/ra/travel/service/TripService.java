@@ -25,26 +25,38 @@ public class TripService {
         this.tripRepository = tripRepository;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<TripResponse> getAllTrips(String ownerEmail) {
         List<TripEntity> list = (ownerEmail != null && !ownerEmail.isBlank())
                 ? tripRepository.findByOwnerEmailIgnoreCaseOrderByCreatedAtDesc(ownerEmail.trim().toLowerCase())
                 : tripRepository.findAllByOrderByCreatedAtDesc();
         return list.stream()
+                .map(this::autoCompleteIfExpired)
                 .map(this::toResponse)
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<TripResponse> getAllTrips() {
         return getAllTrips(null);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public TripResponse getTripById(Long id) {
         TripEntity entity = tripRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi với id: " + id));
-        return toResponse(entity);
+        return toResponse(autoCompleteIfExpired(entity));
+    }
+
+    private TripEntity autoCompleteIfExpired(TripEntity entity) {
+        if (!"Đã lưu trữ".equals(entity.getStatus())
+                && !"Đã hoàn thành".equals(entity.getStatus())
+                && entity.getEndDate() != null
+                && entity.getEndDate().isBefore(LocalDate.now())) {
+            entity.setStatus("Đã hoàn thành");
+            return tripRepository.save(entity);
+        }
+        return entity;
     }
 
     @Transactional

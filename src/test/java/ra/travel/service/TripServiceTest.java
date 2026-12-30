@@ -11,7 +11,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import ra.travel.dto.TripRequest;
 import ra.travel.dto.TripResponse;
+import ra.travel.entity.TripEntity;
 import ra.travel.exception.ResourceNotFoundException;
+import ra.travel.repository.TripRepository;
 
 @SpringBootTest
 @Transactional
@@ -19,6 +21,9 @@ class TripServiceTest {
 
     @Autowired
     private TripService tripService;
+
+    @Autowired
+    private TripRepository tripRepository;
 
     @Test
     void createAndFetchTripSuccessfully() {
@@ -129,5 +134,36 @@ class TripServiceTest {
         tripService.deleteTrip(created.id());
         assertThatThrownBy(() -> tripService.getTripById(created.id()))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void autoCompletesExpiredTripAfterEndDateAndKeepsArchivedStatus() {
+        TripEntity expired = new TripEntity();
+        expired.setTitle("Chuyến đi đã qua");
+        expired.setDestination("Vũng Tàu");
+        expired.setStartDate(LocalDate.now().minusDays(5));
+        expired.setEndDate(LocalDate.now().minusDays(1));
+        expired.setMemberCount(2);
+        expired.setTotalBudget(4000000L);
+        expired.setStatus("Sắp diễn ra");
+        expired.setPreferences(List.of("Nghỉ dưỡng"));
+        TripEntity savedExpired = tripRepository.save(expired);
+
+        TripEntity archived = new TripEntity();
+        archived.setTitle("Chuyến đi đã lưu trữ");
+        archived.setDestination("Nha Trang");
+        archived.setStartDate(LocalDate.now().minusDays(10));
+        archived.setEndDate(LocalDate.now().minusDays(5));
+        archived.setMemberCount(2);
+        archived.setTotalBudget(4000000L);
+        archived.setStatus("Đã lưu trữ");
+        archived.setPreferences(List.of("Ẩm thực"));
+        TripEntity savedArchived = tripRepository.save(archived);
+
+        TripResponse fetchedExpired = tripService.getTripById(savedExpired.getId());
+        assertThat(fetchedExpired.status()).isEqualTo("Đã hoàn thành");
+
+        TripResponse fetchedArchived = tripService.getTripById(savedArchived.getId());
+        assertThat(fetchedArchived.status()).isEqualTo("Đã lưu trữ");
     }
 }

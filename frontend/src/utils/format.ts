@@ -11,6 +11,23 @@ export function formatDateVN(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+export function resolveEffectiveTripStatus<T extends string>(
+  status: T,
+  endDate: string,
+  todayIso?: string
+): T {
+  if (status === 'Đã lưu trữ' || status === 'Đã hoàn thành' || !endDate) {
+    return status;
+  }
+  const now = new Date();
+  const currentIso =
+    todayIso ??
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+  return endDate < currentIso ? ('Đã hoàn thành' as T) : status;
+}
+
 export interface MemberBalance {
   memberId: string;
   paid: number;

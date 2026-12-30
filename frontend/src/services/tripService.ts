@@ -1,4 +1,5 @@
 import type { Member, Trip, TripStatus } from '../types/travel';
+import { resolveEffectiveTripStatus } from '../utils/format';
 import { apiFetch } from './api';
 
 export interface OwnerProfileHint {
@@ -52,7 +53,7 @@ function mapDtoToTrip(dto: TripResponseDto, owner?: OwnerProfileHint): Trip {
     image:
       dto.image ||
       'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=900&q=80',
-    status: dto.status,
+    status: resolveEffectiveTripStatus(dto.status, dto.endDate),
     totalBudget: dto.totalBudget,
     preferences: dto.preferences ?? [],
     budgetBreakdown: dto.budgetBreakdown,

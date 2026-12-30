@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { resolveEffectiveTripStatus } from '../../utils/format';
 import { CreateTripPage } from '../CreateTripPage';
 
 describe('CreateTripPage — Inline Validation', () => {
@@ -79,5 +80,11 @@ describe('CreateTripPage — Inline Validation', () => {
       screen.getByText('Vui lòng chọn ít nhất một sở thích du lịch.')
     ).toBeInTheDocument();
     expect(onCreateTrip).not.toHaveBeenCalled();
+  });
+
+  it('auto-completes trip status once past endDate while keeping archived trips', () => {
+    expect(resolveEffectiveTripStatus('Sắp diễn ra', '2026-12-20', '2026-12-30')).toBe('Đã hoàn thành');
+    expect(resolveEffectiveTripStatus('Đang lập kế hoạch', '2026-12-30', '2026-12-30')).toBe('Đang lập kế hoạch');
+    expect(resolveEffectiveTripStatus('Đã lưu trữ', '2026-12-20', '2026-12-30')).toBe('Đã lưu trữ');
   });
 });
