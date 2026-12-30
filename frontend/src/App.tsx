@@ -58,17 +58,78 @@ const GUEST_USER: UserProfile = {
   currency: 'VND (₫)',
 };
 
+const AUTH_SESSION_STORAGE_KEY = 'smarttravel_auth_session';
+
+interface StoredAuthSession {
+  name: string;
+  email: string;
+  accessToken: string;
+}
+
+function readStoredSession(): StoredAuthSession | null {
+  try {
+    const raw = window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredAuthSession>;
+    if (!parsed?.email || !parsed?.accessToken) return null;
+    return {
+      name: parsed.name || parsed.email,
+      email: parsed.email,
+      accessToken: parsed.accessToken,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredSession(session: StoredAuthSession): void {
+  try {
+    window.localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearStoredSession(): void {
+  try {
+    window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [initialSession] = useState<StoredAuthSession | null>(() => {
+    const session = readStoredSession();
+    if (session) {
+      setApiActorEmail(session.email);
+      setApiAccessToken(session.accessToken);
+    }
+    return session;
+  });
+
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(initialSession));
   const [showAuth, setShowAuth] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
-  const [trips, setTrips] = useState<Trip[]>(INITIAL_TRIPS);
-  const [activeTripId, setActiveTripId] = useState<string>(INITIAL_TRIPS[0].id);
-  const [expenses, setExpenses] = useState<Expense[]>(INITIAL_EXPENSES);
-  const [favorites, setFavorites] = useState<FavoritePlace[]>(INITIAL_FAVORITES);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [user, setUser] = useState<UserProfile>(GUEST_USER);
+  const [trips, setTrips] = useState<Trip[]>(() => (initialSession ? [] : INITIAL_TRIPS));
+  const [activeTripId, setActiveTripId] = useState<string>(() =>
+    initialSession ? '' : INITIAL_TRIPS[0].id
+  );
+  const [expenses, setExpenses] = useState<Expense[]>(() =>
+    initialSession ? [] : INITIAL_EXPENSES
+  );
+  const [favorites, setFavorites] = useState<FavoritePlace[]>(() =>
+    initialSession ? [] : INITIAL_FAVORITES
+  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+    initialSession ? [] : INITIAL_NOTIFICATIONS
+  );
+  const [user, setUser] = useState<UserProfile>(() =>
+    initialSession
+      ? { ...GUEST_USER, name: initialSession.name, email: initialSession.email }
+      : GUEST_USER
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Quick prefill for Create Trip from Destination Cards
@@ -106,6 +167,34 @@ export function App() {
         });
     }
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user.email) return;
+    let active = true;
+    fetchUserPreferencesApi(user.email)
+      .then((prefs) => {
+        if (!active) return;
+        setUser((prev) => ({
+          ...prev,
+          name: prefs.name || prev.name,
+          phone: prefs.phone || '',
+          avatar: prefs.avatar || '',
+          language: prefs.language || prev.language,
+          currency: prefs.currency || prev.currency,
+          notifications: {
+            emailInvites: prefs.emailInvites,
+            itineraryReminders: prefs.itineraryReminders,
+            expenseUpdates: prefs.expenseUpdates,
+          },
+        }));
+      })
+      .catch(() => {
+        // Keep current profile if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user.email]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -298,6 +387,11 @@ export function App() {
           onAuthSuccess={({ name, email, isNewUser, accessToken }) => {
             setApiActorEmail(email);
             setApiAccessToken(accessToken ?? '');
+            saveStoredSession({
+              name,
+              email,
+              accessToken: accessToken ?? '',
+            });
             setUser({ ...GUEST_USER, name, email });
             setIsAuthenticated(true);
             setTrips([]);
@@ -374,6 +468,7 @@ export function App() {
           setShowAuth(true);
         }}
         onLogout={() => {
+          clearStoredSession();
           setApiActorEmail('');
           setApiAccessToken('');
           setIsAuthenticated(false);
@@ -532,9 +627,14 @@ export function App() {
             isAuthenticated={isAuthenticated}
             onUpdateUser={async (updatedUser) => {
               const saved = await saveUserPreferencesApi(updatedUser, activeTrip?.preferences ?? []);
+              const nextName = saved.name || updatedUser.name;
+              const existing = readStoredSession();
+              if (existing) {
+                saveStoredSession({ ...existing, name: nextName });
+              }
               setUser((prev) => ({
                 ...prev,
-                name: saved.name || updatedUser.name,
+                name: nextName,
                 phone: saved.phone ?? updatedUser.phone,
                 avatar: saved.avatar ?? updatedUser.avatar,
                 notifications: {
@@ -549,6 +649,7 @@ export function App() {
               setShowAuth(true);
             }}
             onLogout={() => {
+              clearStoredSession();
               setApiActorEmail('');
               setApiAccessToken('');
               setIsAuthenticated(false);
