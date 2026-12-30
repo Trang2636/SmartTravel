@@ -18,12 +18,12 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { Activity, BudgetBreakdown, Trip } from '../types/travel';
-import { INITIAL_MEMBERS } from '../data/mockData';
 import { formatDateVN, formatVND } from '../utils/format';
 
 interface CreateTripPageProps {
   initialDestination?: string;
   initialBudget?: number;
+  currentUser?: { name: string; email: string; avatar: string };
   onCreateTrip: (trip: Trip) => void;
 }
 
@@ -56,6 +56,7 @@ function getIsoDateOffset(daysFromToday: number): string {
 export function CreateTripPage({
   initialDestination = 'Đà Lạt, Lâm Đồng',
   initialBudget = 15000000,
+  currentUser,
   onCreateTrip,
 }: CreateTripPageProps) {
   const [step, setStep] = useState(1);
@@ -264,9 +265,20 @@ export function CreateTripPage({
         image: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=900&q=80',
         status: 'Đang lập kế hoạch',
         totalBudget,
-        preferences: preferences.length > 0 ? preferences : ['Du lịch khám phá'],
+        preferences: preferences,
         budgetBreakdown: breakdown,
-        members: INITIAL_MEMBERS.slice(0, Math.min(INITIAL_MEMBERS.length, memberCount)),
+        members: currentUser?.email
+          ? [
+              {
+                id: 'owner',
+                name: currentUser.name || currentUser.email,
+                email: currentUser.email,
+                avatar: currentUser.avatar || '',
+                role: 'Chủ chuyến đi',
+                status: 'Đã tham gia',
+              },
+            ]
+          : [],
         activities: sampleActivities,
         centerLng: 108.441,
         centerLat: 11.941,

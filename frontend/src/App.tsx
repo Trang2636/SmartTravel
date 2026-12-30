@@ -110,7 +110,11 @@ export function App() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let active = true;
-    fetchTripsApi(user.email)
+    fetchTripsApi(user.email, {
+      name: user.name,
+      email: user.email,
+      avatar: user.avatar,
+    })
       .then((remoteTrips) => {
         if (!active) return;
         setTrips(remoteTrips);
@@ -406,6 +410,11 @@ export function App() {
           <CreateTripPage
             initialDestination={quickDest}
             initialBudget={quickBudget}
+            currentUser={
+              isAuthenticated
+                ? { name: user.name, email: user.email, avatar: user.avatar }
+                : undefined
+            }
             onCreateTrip={handleCreateTrip}
           />
         )}

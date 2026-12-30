@@ -206,7 +206,12 @@ export function DashboardPage({
             <Bell className="h-4 w-4 text-slate-400" />
           </div>
           <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-            {notifications.map((n) => (
+            {notifications.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-500">
+                Chưa có thông báo hoặc lời mời mới.
+              </p>
+            ) : (
+              notifications.map((n) => (
               <div
                 key={n.id}
                 className={`rounded-xl border p-3.5 ${
@@ -229,7 +234,8 @@ export function DashboardPage({
                   </div>
                 )}
               </div>
-            ))}
+            ))
+            )}
           </div>
         </div>
       </div>

@@ -1,6 +1,11 @@
-import { INITIAL_MEMBERS } from '../data/mockData';
-import type { Trip, TripStatus } from '../types/travel';
+import type { Member, Trip, TripStatus } from '../types/travel';
 import { apiFetch } from './api';
+
+export interface OwnerProfileHint {
+  name: string;
+  email: string;
+  avatar: string;
+}
 
 interface TripResponseDto {
   id: number;
@@ -23,7 +28,21 @@ interface TripResponseDto {
   preferences: string[];
 }
 
-function mapDtoToTrip(dto: TripResponseDto): Trip {
+function buildOwnerFallbackMembers(owner?: OwnerProfileHint): Member[] {
+  if (!owner?.email) return [];
+  return [
+    {
+      id: 'owner',
+      name: owner.name || owner.email,
+      email: owner.email,
+      avatar: owner.avatar || '',
+      role: 'Chủ chuyến đi',
+      status: 'Đã tham gia',
+    },
+  ];
+}
+
+function mapDtoToTrip(dto: TripResponseDto, owner?: OwnerProfileHint): Trip {
   return {
     id: String(dto.id),
     title: dto.title,
@@ -37,17 +56,20 @@ function mapDtoToTrip(dto: TripResponseDto): Trip {
     totalBudget: dto.totalBudget,
     preferences: dto.preferences ?? [],
     budgetBreakdown: dto.budgetBreakdown,
-    members: INITIAL_MEMBERS.slice(0, Math.min(INITIAL_MEMBERS.length, dto.memberCount || 1)),
+    members: buildOwnerFallbackMembers(owner),
     activities: [],
     centerLng: dto.centerLng ?? 108.441,
     centerLat: dto.centerLat ?? 11.941,
   };
 }
 
-export async function fetchTripsApi(ownerEmail?: string): Promise<Trip[]> {
+export async function fetchTripsApi(
+  ownerEmail?: string,
+  owner?: OwnerProfileHint
+): Promise<Trip[]> {
   const query = ownerEmail ? `?ownerEmail=${encodeURIComponent(ownerEmail)}` : '';
   const list = await apiFetch<TripResponseDto[]>(`/api/trips${query}`);
-  return list.map(mapDtoToTrip);
+  return list.map((dto) => mapDtoToTrip(dto, owner));
 }
 
 export async function createTripApi(trip: Trip, ownerEmail?: string): Promise<Trip> {
