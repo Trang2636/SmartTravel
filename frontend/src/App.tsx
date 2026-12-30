@@ -165,7 +165,18 @@ export function App() {
     }, 3500);
   };
 
+  const requireAuth = (actionLabel: string): boolean => {
+    if (!isAuthenticated) {
+      notify('info', `Vui lòng đăng nhập hoặc đăng ký để ${actionLabel}.`);
+      setAuthMode('login');
+      setShowAuth(true);
+      return false;
+    }
+    return true;
+  };
+
   const handleUpdateTrip = async (updated: Trip) => {
+    if (!requireAuth('chỉnh sửa lịch trình')) return;
     setTrips((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     try {
       await updateTripApi(updated.id, updated);
@@ -175,6 +186,7 @@ export function App() {
   };
 
   const handleCreateTrip = async (newTrip: Trip) => {
+    if (!requireAuth('tạo chuyến đi mới')) return;
     try {
       const saved = await createTripApi(newTrip, isAuthenticated ? user.email : undefined);
       let finalTrip = saved;
@@ -215,6 +227,7 @@ export function App() {
   };
 
   const handleArchiveTrip = async (tripId: string) => {
+    if (!requireAuth('lưu trữ chuyến đi')) return;
     setTrips((prev) =>
       prev.map((t) => (t.id === tripId ? { ...t, status: 'Đã lưu trữ' } : t))
     );
@@ -248,6 +261,7 @@ export function App() {
   };
 
   const handleAddFavoriteToTrip = (place: FavoritePlace) => {
+    if (!requireAuth('chỉnh sửa lịch trình')) return;
     if (!activeTrip) {
       notify('error', 'Bạn cần tạo một chuyến đi trước khi thêm địa điểm.');
       return;
@@ -332,6 +346,7 @@ export function App() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           if (tab === 'create') {
+            if (!requireAuth('tạo chuyến đi mới')) return;
             setQuickDest(undefined);
             setQuickBudget(undefined);
           }
@@ -379,6 +394,7 @@ export function App() {
             onOpenTrip={handleOpenTrip}
             onOpenInvitePreview={(n) => setInviteModalNotif(n)}
             onStartQuickTrip={(dest, est) => {
+              if (!requireAuth('tạo chuyến đi mới')) return;
               setQuickDest(dest);
               setQuickBudget(est * 3);
               setActiveTab('create');
@@ -421,6 +437,7 @@ export function App() {
             <MembersPage
               trip={activeTrip}
               onUpdateTrip={handleUpdateTrip}
+              onRequireAuth={requireAuth}
               onNotify={notify}
             />
           ) : (
@@ -443,7 +460,11 @@ export function App() {
             <ExpensesPage
               trip={activeTrip}
               expenses={expenses}
+              onRequireAuth={requireAuth}
               onAddExpense={async (exp) => {
+                if (!requireAuth('thêm khoản chi')) {
+                  throw new Error('Vui lòng đăng nhập để thêm khoản chi.');
+                }
                 try {
                   const saved = await createExpenseApi(activeTrip.id, exp);
                   setExpenses((prev) => [saved ?? exp, ...prev]);
@@ -478,7 +499,10 @@ export function App() {
             onOpenTrip={handleOpenTrip}
             onCreateNew={() => setActiveTab('create')}
             onArchiveTrip={handleArchiveTrip}
-            onDeleteTrip={(id) => setDeleteTripId(id)}
+            onDeleteTrip={(id) => {
+              if (!requireAuth('xóa chuyến đi')) return;
+              setDeleteTripId(id);
+            }}
           />
         )}
 

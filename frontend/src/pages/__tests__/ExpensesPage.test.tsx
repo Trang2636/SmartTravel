@@ -121,4 +121,21 @@ describe('ExpensesPage validation', () => {
     expect(screen.getByText('Hoàn tất')).toBeInTheDocument();
     expect(onNotify).toHaveBeenCalledWith('success', 'Đã xác nhận trạng thái đã thanh toán.');
   });
+
+  it('requires authentication before adding expense in guest mode', () => {
+    const onRequireAuth = vi.fn().mockReturnValue(false);
+    render(
+      <ExpensesPage
+        trip={demoTrip}
+        expenses={[]}
+        onAddExpense={vi.fn()}
+        onRequireAuth={onRequireAuth}
+        onNotify={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm khoản chi/i }));
+    expect(onRequireAuth).toHaveBeenCalledWith('thêm khoản chi');
+    expect(screen.queryByText('Thêm khoản chi mới')).not.toBeInTheDocument();
+  });
 });

@@ -15,10 +15,11 @@ import type { Member, Trip } from '../types/travel';
 interface MembersPageProps {
   trip: Trip;
   onUpdateTrip: (updated: Trip) => void;
+  onRequireAuth?: (actionLabel: string) => boolean;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
-export function MembersPage({ trip, onUpdateTrip, onNotify }: MembersPageProps) {
+export function MembersPage({ trip, onUpdateTrip, onRequireAuth, onNotify }: MembersPageProps) {
   const [emailInput, setEmailInput] = useState('');
   const [pendingEmails, setPendingEmails] = useState<string[]>([]);
   const [confirmInviteOpen, setConfirmInviteOpen] = useState(false);
@@ -52,6 +53,9 @@ export function MembersPage({ trip, onUpdateTrip, onNotify }: MembersPageProps) 
   };
 
   const handleRequestSend = () => {
+    if (onRequireAuth && !onRequireAuth('mời thành viên')) {
+      return;
+    }
     let emailsToSend = [...pendingEmails];
     if (emailInput.trim()) {
       const cleaned = emailInput.trim().toLowerCase();

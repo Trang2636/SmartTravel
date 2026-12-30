@@ -22,6 +22,7 @@ interface ExpensesPageProps {
   trip: Trip;
   expenses: Expense[];
   onAddExpense: (exp: Expense) => Promise<void> | void;
+  onRequireAuth?: (actionLabel: string) => boolean;
   onNotify: (type: 'success' | 'error' | 'info', message: string) => void;
 }
 
@@ -34,7 +35,13 @@ const CATEGORIES: ExpenseCategory[] = [
   'Khác',
 ];
 
-export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: ExpensesPageProps) {
+export function ExpensesPage({
+  trip,
+  expenses,
+  onAddExpense,
+  onRequireAuth,
+  onNotify,
+}: ExpensesPageProps) {
   const [subTab, setSubTab] = useState<'expenses' | 'settlement'>('expenses');
   const [categoryFilter, setCategoryFilter] = useState<'Tất cả' | ExpenseCategory>('Tất cả');
   const [paidSettlementKeys, setPaidSettlementKeys] = useState<Set<string>>(new Set());
@@ -232,7 +239,10 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
         </div>
 
         <button
-          onClick={() => setAddModalOpen(true)}
+          onClick={() => {
+            if (onRequireAuth && !onRequireAuth('thêm khoản chi')) return;
+            setAddModalOpen(true);
+          }}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EC4899] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#DB2777]"
         >
           <Plus className="h-4 w-4" />
@@ -546,7 +556,10 @@ export function ExpensesPage({ trip, expenses, onAddExpense, onNotify }: Expense
                           </span>
                         ) : (
                           <button
-                            onClick={() => setConfirmSettlement(s)}
+                            onClick={() => {
+                              if (onRequireAuth && !onRequireAuth('xác nhận thanh toán')) return;
+                              setConfirmSettlement(s);
+                            }}
                             className="rounded-xl bg-[#EC4899] px-4 py-2 text-xs font-semibold text-white hover:bg-[#DB2777]"
                           >
                             Xác nhận đã thanh toán
