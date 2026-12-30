@@ -1,17 +1,19 @@
 package ra.travel.service;
 
+import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 @Service
 public class MailService {
 
     private static final Logger log = LoggerFactory.getLogger(MailService.class);
+    private static final String SENDER_NAME = "Smart Travel Planner";
 
     private final JavaMailSender mailSender;
     private final boolean mailEnabled;
@@ -27,16 +29,11 @@ public class MailService {
     }
 
     public void sendVerificationEmail(String toEmail, String userName, String otpCode, String token) {
-        String subject = "[Smart Travel Planner] Mã xác nhận email của bạn";
+        String subject = "[Smart Travel Planner] Mã xác nhận email";
         String body = """
-                Xin chào %s,
-
-                Mã xác nhận email của bạn là: %s
-                (Hoặc sử dụng token xác minh: %s)
-
-                Mã xác nhận có hiệu lực trong 30 phút và chỉ sử dụng một lần.
-                Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.
-                """.formatted(userName, otpCode, token);
+                Mã xác nhận: %s
+                Hiệu lực: 30 phút
+                """.formatted(otpCode).trim();
 
         sendOrLog(toEmail, subject, body);
     }
@@ -44,14 +41,9 @@ public class MailService {
     public void sendPasswordResetEmail(String toEmail, String userName, String resetCode, String token) {
         String subject = "[Smart Travel Planner] Mã đặt lại mật khẩu";
         String body = """
-                Xin chào %s,
-
-                Mã đặt lại mật khẩu của bạn là: %s
-                (Hoặc sử dụng token: %s)
-
-                Mã có hiệu lực trong 15 phút và chỉ sử dụng một lần.
-                Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.
-                """.formatted(userName, resetCode, token);
+                Mã đặt lại mật khẩu: %s
+                Hiệu lực: 15 phút
+                """.formatted(resetCode).trim();
 
         sendOrLog(toEmail, subject, body);
     }
@@ -78,11 +70,12 @@ public class MailService {
     private void sendOrLog(String to, String subject, String body) {
         if (mailEnabled && mailSender != null) {
             try {
-                SimpleMailMessage message = new SimpleMailMessage();
-                message.setFrom(fromAddress);
-                message.setTo(to);
-                message.setSubject(subject);
-                message.setText(body);
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+                helper.setFrom(fromAddress, SENDER_NAME);
+                helper.setTo(to);
+                helper.setSubject(subject);
+                helper.setText(body, false);
                 mailSender.send(message);
                 log.info("Đã gửi email tới {} với tiêu đề: {}", to, subject);
             } catch (Exception ex) {
