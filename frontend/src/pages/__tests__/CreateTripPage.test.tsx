@@ -3,17 +3,29 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveEffectiveTripStatus } from '../../utils/format';
 import { CreateTripPage } from '../CreateTripPage';
 
-describe('CreateTripPage — Inline Validation', () => {
-  it('shows inline error when title or destination is whitespace-only and blocks submit', () => {
+describe('CreateTripPage — Inline Validation & Placeholder Defaults', () => {
+  it('starts with empty inputs and placeholder examples, and blocks empty Step 1 submit', () => {
     const onCreateTrip = vi.fn();
     render(<CreateTripPage onCreateTrip={onCreateTrip} />);
 
-    fireEvent.change(screen.getByLabelText('Tên chuyến đi'), { target: { value: '   ' } });
-    fireEvent.change(screen.getByLabelText('Điểm đến'), { target: { value: '' } });
-    fireEvent.click(screen.getAllByRole('button', { name: /Tạo lịch trình bằng AI/i })[0]);
+    const titleInput = screen.getByLabelText('Tên chuyến đi') as HTMLInputElement;
+    const destInput = screen.getByLabelText('Điểm đến') as HTMLInputElement;
+    const memberInput = screen.getByLabelText('Số lượng thành viên') as HTMLInputElement;
+
+    expect(titleInput.value).toBe('');
+    expect(titleInput.placeholder).toContain('VD:');
+    expect(destInput.value).toBe('');
+    expect(destInput.placeholder).toContain('VD:');
+    expect(memberInput.value).toBe('');
+    expect(memberInput.placeholder).toContain('VD:');
+
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
 
     expect(screen.getByText('Tên chuyến đi không được để trống.')).toBeInTheDocument();
     expect(screen.getByText('Điểm đến không được để trống.')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn ngày khởi hành.')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn ngày kết thúc.')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng nhập số lượng thành viên.')).toBeInTheDocument();
     expect(onCreateTrip).not.toHaveBeenCalled();
   });
 
@@ -21,9 +33,12 @@ describe('CreateTripPage — Inline Validation', () => {
     const onCreateTrip = vi.fn();
     render(<CreateTripPage onCreateTrip={onCreateTrip} />);
 
+    fireEvent.change(screen.getByLabelText('Tên chuyến đi'), { target: { value: 'Đà Lạt 3N2Đ' } });
+    fireEvent.change(screen.getByLabelText('Điểm đến'), { target: { value: 'Đà Lạt' } });
     fireEvent.change(screen.getByLabelText('Ngày khởi hành'), { target: { value: '2028-06-15' } });
     fireEvent.change(screen.getByLabelText('Ngày kết thúc'), { target: { value: '2028-06-10' } });
-    fireEvent.click(screen.getAllByRole('button', { name: /Tạo lịch trình bằng AI/i })[0]);
+    fireEvent.change(screen.getByLabelText('Số lượng thành viên'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
 
     expect(
       screen.getByText('Ngày kết thúc không được trước ngày khởi hành.')
@@ -31,12 +46,14 @@ describe('CreateTripPage — Inline Validation', () => {
     expect(onCreateTrip).not.toHaveBeenCalled();
   });
 
-  it('rejects past startDate, >60-day duration, out-of-range memberCount, and budget < 100k', () => {
+  it('rejects past startDate, >60-day duration, out-of-range memberCount, and empty/low budget', () => {
     const onCreateTrip = vi.fn();
     render(<CreateTripPage onCreateTrip={onCreateTrip} />);
 
-    // Past start date & > 50 members
+    fireEvent.change(screen.getByLabelText('Tên chuyến đi'), { target: { value: 'Phú Quốc' } });
+    fireEvent.change(screen.getByLabelText('Điểm đến'), { target: { value: 'Phú Quốc' } });
     fireEvent.change(screen.getByLabelText('Ngày khởi hành'), { target: { value: '2020-01-01' } });
+    fireEvent.change(screen.getByLabelText('Ngày kết thúc'), { target: { value: '2028-01-05' } });
     fireEvent.change(screen.getByLabelText('Số lượng thành viên'), { target: { value: '51' } });
     fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
 
@@ -50,9 +67,12 @@ describe('CreateTripPage — Inline Validation', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
     expect(screen.getByText('Thời lượng chuyến đi tối đa là 60 ngày.')).toBeInTheDocument();
 
-    // Fix dates, move to Step 2 and validate budget < 100k
+    // Fix dates, move to Step 2 and validate empty & < 100k budget
     fireEvent.change(screen.getByLabelText('Ngày kết thúc'), { target: { value: '2028-01-05' } });
     fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
+    expect(screen.getByText('Vui lòng nhập tổng ngân sách.')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Tổng ngân sách'), { target: { value: '50000' } });
     fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
@@ -66,15 +86,19 @@ describe('CreateTripPage — Inline Validation', () => {
     const onCreateTrip = vi.fn();
     render(<CreateTripPage onCreateTrip={onCreateTrip} />);
 
-    // Step 1 -> Step 2 -> Step 3
-    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
+    // Step 1 valid
+    fireEvent.change(screen.getByLabelText('Tên chuyến đi'), { target: { value: 'Huế 3N2Đ' } });
+    fireEvent.change(screen.getByLabelText('Điểm đến'), { target: { value: 'Huế' } });
+    fireEvent.change(screen.getByLabelText('Ngày khởi hành'), { target: { value: '2028-05-01' } });
+    fireEvent.change(screen.getByLabelText('Ngày kết thúc'), { target: { value: '2028-05-03' } });
+    fireEvent.change(screen.getByLabelText('Số lượng thành viên'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
 
-    // Uncheck the 3 default preferences
-    fireEvent.click(screen.getByRole('button', { name: /Du lịch khám phá/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Ẩm thực/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Thiên nhiên/i }));
+    // Step 2 valid
+    fireEvent.change(screen.getByLabelText('Tổng ngân sách'), { target: { value: '8000000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
 
+    // Step 3 with 0 preferences selected
     fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/i }));
     expect(
       screen.getByText('Vui lòng chọn ít nhất một sở thích du lịch.')

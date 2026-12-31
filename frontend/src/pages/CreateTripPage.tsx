@@ -75,8 +75,8 @@ function getIsoDateOffset(daysFromToday: number): string {
 }
 
 export function CreateTripPage({
-  initialDestination = 'Đà Lạt, Lâm Đồng',
-  initialBudget = 15000000,
+  initialDestination = '',
+  initialBudget,
   currentUser,
   onCreateTrip,
 }: CreateTripPageProps) {
@@ -85,11 +85,33 @@ export function CreateTripPage({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Step 1
-  const [title, setTitle] = useState('Khám phá Đà Lạt mùa hè');
+  const [title, setTitle] = useState('');
   const [destination, setDestination] = useState(initialDestination);
-  const [startDate, setStartDate] = useState(() => getIsoDateOffset(7));
-  const [endDate, setEndDate] = useState(() => getIsoDateOffset(10));
-  const [memberCount, setMemberCount] = useState(3);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [memberCountInput, setMemberCountInput] = useState('');
+
+  // Step 2
+  const [totalBudgetInput, setTotalBudgetInput] = useState(
+    initialBudget && initialBudget > 0 ? String(initialBudget) : ''
+  );
+  const [breakdown, setBreakdown] = useState<BudgetBreakdown>(() => {
+    const base = initialBudget && initialBudget > 0 ? initialBudget : 0;
+    return {
+      accommodation: Math.round(base * 0.35),
+      food: Math.round(base * 0.28),
+      transport: Math.round(base * 0.22),
+      activities: Math.round(base * 0.15),
+    };
+  });
+
+  // Step 3
+  const [preferences, setPreferences] = useState<string[]>([]);
+
+  const parsedMemberCount = memberCountInput.trim() === '' ? NaN : Number(memberCountInput);
+  const memberCount = Number.isFinite(parsedMemberCount) ? parsedMemberCount : 0;
+  const parsedTotalBudget = totalBudgetInput.trim() === '' ? NaN : Number(totalBudgetInput);
+  const totalBudget = Number.isFinite(parsedTotalBudget) ? parsedTotalBudget : 0;
 
   const clearFieldError = (field: string) => {
     setFieldErrors((prev) => {
@@ -137,18 +159,22 @@ export function CreateTripPage({
       }
     }
 
-    if (!Number.isInteger(memberCount) || memberCount < 1 || memberCount > 50) {
+    if (memberCountInput.trim() === '') {
+      errors.memberCount = 'Vui lòng nhập số lượng thành viên.';
+    } else if (!Number.isInteger(parsedMemberCount) || parsedMemberCount < 1 || parsedMemberCount > 50) {
       errors.memberCount = 'Số lượng thành viên phải từ 1 đến 50.';
     }
 
-    if (!Number.isFinite(totalBudget) || totalBudget < 100000 || totalBudget > 100000000000) {
+    if (totalBudgetInput.trim() === '') {
+      errors.totalBudget = 'Vui lòng nhập tổng ngân sách.';
+    } else if (!Number.isFinite(parsedTotalBudget) || parsedTotalBudget < 100000 || parsedTotalBudget > 100000000000) {
       errors.totalBudget = 'Tổng ngân sách phải từ 100.000 ₫ đến 100 tỷ VND.';
     }
 
     const allocatedTotal =
       breakdown.accommodation + breakdown.food + breakdown.transport + breakdown.activities;
-    if (Number.isFinite(totalBudget) && allocatedTotal > totalBudget) {
-      errors.breakdown = `Tổng phân bổ (${formatVND(allocatedTotal)}) không được vượt quá tổng ngân sách (${formatVND(totalBudget)}).`;
+    if (Number.isFinite(parsedTotalBudget) && parsedTotalBudget >= 100000 && allocatedTotal > parsedTotalBudget) {
+      errors.breakdown = `Tổng phân bổ (${formatVND(allocatedTotal)}) không được vượt quá tổng ngân sách (${formatVND(parsedTotalBudget)}).`;
     }
 
     if (preferences.length === 0) {
@@ -190,23 +216,8 @@ export function CreateTripPage({
     return true;
   };
 
-  // Step 2
-  const [totalBudget, setTotalBudget] = useState(initialBudget);
-  const [breakdown, setBreakdown] = useState<BudgetBreakdown>({
-    accommodation: Math.round(initialBudget * 0.35),
-    food: Math.round(initialBudget * 0.28),
-    transport: Math.round(initialBudget * 0.22),
-    activities: Math.round(initialBudget * 0.15),
-  });
-
-  // Step 3
-  const [preferences, setPreferences] = useState<string[]>([
-    'Du lịch khám phá',
-    'Ẩm thực',
-    'Thiên nhiên',
-  ]);
-
-  const budgetPerPerson = Math.round(totalBudget / Math.max(1, memberCount));
+  const budgetPerPerson =
+    memberCount > 0 ? Math.round(totalBudget / memberCount) : 0;
 
   const togglePreference = (pref: string) => {
     clearFieldError('preferences');
@@ -215,17 +226,24 @@ export function CreateTripPage({
     );
   };
 
-  const handleTotalBudgetChange = (val: number) => {
+  const handleTotalBudgetChange = (raw: string) => {
     clearFieldError('totalBudget');
     clearFieldError('breakdown');
-    const safeVal = Number.isFinite(val) ? val : 0;
-    setTotalBudget(safeVal);
-    if (safeVal > 0) {
+    setTotalBudgetInput(raw);
+    const val = raw.trim() === '' ? 0 : Number(raw);
+    if (Number.isFinite(val) && val > 0) {
       setBreakdown({
-        accommodation: Math.round(safeVal * 0.35),
-        food: Math.round(safeVal * 0.28),
-        transport: Math.round(safeVal * 0.22),
-        activities: Math.round(safeVal * 0.15),
+        accommodation: Math.round(val * 0.35),
+        food: Math.round(val * 0.28),
+        transport: Math.round(val * 0.22),
+        activities: Math.round(val * 0.15),
+      });
+    } else {
+      setBreakdown({
+        accommodation: 0,
+        food: 0,
+        transport: 0,
+        activities: 0,
       });
     }
   };
@@ -329,7 +347,12 @@ export function CreateTripPage({
             return (
               <button
                 key={s.num}
-                onClick={() => setStep(s.num)}
+                type="button"
+                onClick={() => {
+                  if (s.num <= step || validateStep(step)) {
+                    setStep(s.num);
+                  }
+                }}
                 className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
                   isCurrent
                     ? 'border-[#EC4899] bg-[#FDF2F8]'
@@ -473,9 +496,10 @@ export function CreateTripPage({
                       type="number"
                       min={1}
                       max={50}
-                      value={memberCount}
+                      placeholder="VD: 3"
+                      value={memberCountInput}
                       onChange={(e) => {
-                        setMemberCount(Number(e.target.value));
+                        setMemberCountInput(e.target.value);
                         clearFieldError('memberCount');
                       }}
                       className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm focus:outline-none ${
@@ -506,8 +530,9 @@ export function CreateTripPage({
                     type="number"
                     min={100000}
                     step={500000}
-                    value={totalBudget}
-                    onChange={(e) => handleTotalBudgetChange(Number(e.target.value))}
+                    placeholder="VD: 15000000"
+                    value={totalBudgetInput}
+                    onChange={(e) => handleTotalBudgetChange(e.target.value)}
                     className={`w-full rounded-xl border px-4 py-2.5 text-sm font-semibold focus:outline-none ${
                       fieldErrors.totalBudget
                         ? 'border-rose-400'
