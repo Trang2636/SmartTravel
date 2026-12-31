@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Activity } from '../types/travel';
 import { formatVND } from '../utils/format';
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 interface ItineraryMapProps {
   activities: Activity[];
