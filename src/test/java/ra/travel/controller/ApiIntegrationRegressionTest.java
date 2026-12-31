@@ -230,6 +230,59 @@ class ApiIntegrationRegressionTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.amount", is(600000)));
+
+        // 8. Summarize expenses & mark settlement paid (T16 + T17)
+        mockMvc.perform(get("/api/trips/" + tripId + "/expenses/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalExpense", is(600000)))
+                .andExpect(jsonPath("$.settlements[0].fromMemberId", is("m2")))
+                .andExpect(jsonPath("$.settlements[0].toMemberId", is("m1")))
+                .andExpect(jsonPath("$.settlements[0].amount", is(300000)))
+                .andExpect(jsonPath("$.settlements[0].paid", is(false)));
+
+        mockMvc.perform(post("/api/trips/" + tripId + "/expenses/settlements/mark-paid")
+                        .header("X-Actor-Email", "owner.e2e@example.com")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fromMemberId": "m2",
+                                  "toMemberId": "m1",
+                                  "amount": 300000,
+                                  "paid": true
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.settlements[0].paid", is(true)));
+
+        // Reload summary confirms paid persisted
+        mockMvc.perform(get("/api/trips/" + tripId + "/expenses/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.settlements[0].paid", is(true)));
+
+        // 9. Update user profile & avatar and fetch back
+        mockMvc.perform(put("/api/users/preferences")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "owner.e2e@example.com",
+                                  "name": "Chủ Chuyến Updated",
+                                  "phone": "0909111222",
+                                  "language": "Tiếng Việt",
+                                  "currency": "VND (₫)",
+                                  "emailInvites": true,
+                                  "itineraryReminders": true,
+                                  "expenseUpdates": true,
+                                  "defaultPreferences": ["Ẩm thực"],
+                                  "avatar": "data:image/jpeg;base64,ZmFrZQ=="
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name", is("Chủ Chuyến Updated")));
+
+        mockMvc.perform(get("/api/users/preferences").param("email", "owner.e2e@example.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name", is("Chủ Chuyến Updated")))
+                .andExpect(jsonPath("$.avatar", is("data:image/jpeg;base64,ZmFrZQ==")));
     }
 
     private String registerAndGetOtp(String name, String email) throws Exception {
