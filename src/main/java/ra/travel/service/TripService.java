@@ -271,7 +271,13 @@ public class TripService {
         if (d.contains("sa pa") || d.contains("sapa")) return 103.8438;
         if (d.contains("nha trang")) return 109.1967;
         if (d.contains("hà nội") || d.contains("ha noi")) return 105.8342;
-        if (d.contains("hồ chí minh") || d.contains("sài gòn")) return 106.6297;
+        if (d.contains("hồ chí minh") || d.contains("ho chi minh") || d.contains("sài gòn") || d.contains("sai gon")) return 106.6297;
+        if (d.contains("huế") || d.contains("hue")) return 107.5909;
+        if (d.contains("vũng tàu") || d.contains("vung tau")) return 107.0843;
+        if (d.contains("hạ long") || d.contains("ha long") || d.contains("quảng ninh")) return 107.0734;
+        if (d.contains("quy nhơn") || d.contains("quy nhon")) return 109.2197;
+        if (d.contains("cần thơ") || d.contains("can tho")) return 105.7469;
+        if (d.contains("phan thiết") || d.contains("mũi né") || d.contains("mui ne")) return 108.2872;
         return 108.4410; // Đà Lạt default
     }
 
@@ -285,7 +291,13 @@ public class TripService {
         if (d.contains("sa pa") || d.contains("sapa")) return 22.3364;
         if (d.contains("nha trang")) return 12.2388;
         if (d.contains("hà nội") || d.contains("ha noi")) return 21.0278;
-        if (d.contains("hồ chí minh") || d.contains("sài gòn")) return 10.8231;
+        if (d.contains("hồ chí minh") || d.contains("ho chi minh") || d.contains("sài gòn") || d.contains("sai gon")) return 10.8231;
+        if (d.contains("huế") || d.contains("hue")) return 16.4637;
+        if (d.contains("vũng tàu") || d.contains("vung tau")) return 10.3460;
+        if (d.contains("hạ long") || d.contains("ha long") || d.contains("quảng ninh")) return 20.9599;
+        if (d.contains("quy nhơn") || d.contains("quy nhon")) return 13.7830;
+        if (d.contains("cần thơ") || d.contains("can tho")) return 10.0452;
+        if (d.contains("phan thiết") || d.contains("mũi né") || d.contains("mui ne")) return 10.9333;
         return 11.9410; // Đà Lạt default
     }
 }

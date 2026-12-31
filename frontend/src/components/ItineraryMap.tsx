@@ -90,7 +90,10 @@ export function ItineraryMap({
       }`;
       el.textContent = String(idx + 1);
       el.title = act.title;
-      el.onclick = () => onSelectActivity(act.id);
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        onSelectActivity(act.id);
+      };
 
       const popup = new maplibregl.Popup({ offset: 20, closeButton: true }).setHTML(
         `<div style="font-family:Inter,sans-serif;min-width:190px;padding:2px">
@@ -109,8 +112,10 @@ export function ItineraryMap({
         .addTo(map);
 
       if (isSelected) {
-        marker.togglePopup();
-        map.flyTo({ center: [act.lng, act.lat], zoom: 13.5, duration: 500 });
+        if (!popup.isOpen()) {
+          marker.togglePopup();
+        }
+        map.flyTo({ center: [act.lng, act.lat], zoom: 14, duration: 500 });
       }
 
       markersRef.current.push(marker);

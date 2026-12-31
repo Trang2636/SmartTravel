@@ -43,6 +43,27 @@ const STEPS = [
   { num: 4, label: 'Xem lại & Tạo lịch trình' },
 ];
 
+function resolveDestinationCenter(destination: string): { lng: number; lat: number } {
+  const d = destination.toLowerCase();
+  if (d.includes('phú quốc') || d.includes('phu quoc')) return { lng: 103.984, lat: 10.2899 };
+  if (d.includes('hội an') || d.includes('hoi an')) return { lng: 108.338, lat: 15.8801 };
+  if (d.includes('đà nẵng') || d.includes('da nang')) return { lng: 108.2022, lat: 16.0544 };
+  if (d.includes('ninh bình') || d.includes('ninh binh')) return { lng: 105.9745, lat: 20.2506 };
+  if (d.includes('sa pa') || d.includes('sapa')) return { lng: 103.8438, lat: 22.3364 };
+  if (d.includes('nha trang')) return { lng: 109.1967, lat: 12.2388 };
+  if (d.includes('hà nội') || d.includes('ha noi')) return { lng: 105.8342, lat: 21.0278 };
+  if (d.includes('hồ chí minh') || d.includes('ho chi minh') || d.includes('sài gòn') || d.includes('sai gon')) {
+    return { lng: 106.6297, lat: 10.8231 };
+  }
+  if (d.includes('huế') || d.includes('hue')) return { lng: 107.5909, lat: 16.4637 };
+  if (d.includes('vũng tàu') || d.includes('vung tau')) return { lng: 107.0843, lat: 10.346 };
+  if (d.includes('hạ long') || d.includes('ha long') || d.includes('quảng ninh')) return { lng: 107.0734, lat: 20.9599 };
+  if (d.includes('quy nhơn') || d.includes('quy nhon')) return { lng: 109.2197, lat: 13.783 };
+  if (d.includes('cần thơ') || d.includes('can tho')) return { lng: 105.7469, lat: 10.0452 };
+  if (d.includes('phan thiết') || d.includes('mũi né') || d.includes('mui ne')) return { lng: 108.2872, lat: 10.9333 };
+  return { lng: 108.441, lat: 11.941 };
+}
+
 function getIsoDateOffset(daysFromToday: number): string {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -213,6 +234,7 @@ export function CreateTripPage({
     if (isGenerating) return;
     if (!validateTripInputs()) return;
     setIsGenerating(true);
+    const center = resolveDestinationCenter(destination);
     setTimeout(() => {
       const sampleActivities: Activity[] = [
         {
@@ -224,8 +246,8 @@ export function CreateTripPage({
           cost: Math.round(budgetPerPerson * 0.08),
           travelDuration: '15 phút di chuyển',
           category: 'Tham quan',
-          lng: 108.4426,
-          lat: 11.9404,
+          lng: center.lng + 0.006,
+          lat: center.lat + 0.004,
           address: destination,
         },
         {
@@ -237,8 +259,8 @@ export function CreateTripPage({
           cost: Math.round(budgetPerPerson * 0.12),
           travelDuration: '10 phút di chuyển',
           category: 'Ẩm thực',
-          lng: 108.436,
-          lat: 11.939,
+          lng: center.lng - 0.005,
+          lat: center.lat - 0.003,
           address: `Trung tâm ${destination}`,
         },
         {
@@ -250,8 +272,8 @@ export function CreateTripPage({
           cost: Math.round(budgetPerPerson * 0.15),
           travelDuration: '25 phút di chuyển',
           category: 'Tham quan',
-          lng: 108.449,
-          lat: 11.946,
+          lng: center.lng + 0.009,
+          lat: center.lat + 0.006,
           address: destination,
         },
       ];
@@ -280,8 +302,8 @@ export function CreateTripPage({
             ]
           : [],
         activities: sampleActivities,
-        centerLng: 108.441,
-        centerLat: 11.941,
+        centerLng: center.lng,
+        centerLat: center.lat,
       };
 
       setIsGenerating(false);

@@ -422,7 +422,11 @@ export function ItineraryPage({ trip, onUpdateTrip, onNotify }: ItineraryPagePro
                 return (
                   <button
                     key={d}
-                    onClick={() => setSelectedDay(d)}
+                    onClick={() => {
+                      setSelectedDay(d);
+                      const firstInDay = trip.activities.find((a) => a.day === d);
+                      setSelectedActivityId(firstInDay?.id ?? null);
+                    }}
                     className={`flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                       active
                         ? 'bg-[#EC4899] text-white shadow-sm'

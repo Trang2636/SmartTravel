@@ -458,8 +458,8 @@ public class AiItineraryService {
             morning.setCost(perSlotCost);
             morning.setTravelDuration("15 phút di chuyển");
             morning.setCategory("Tham quan");
-            morning.setLng(trip.getCenterLng() + (day - 1) * 0.005);
-            morning.setLat(trip.getCenterLat() + (day - 1) * 0.003);
+            morning.setLng(trip.getCenterLng() + day * 0.006);
+            morning.setLat(trip.getCenterLat() + day * 0.004);
             morning.setAddress("Trung tâm " + destination);
             morning.setSortOrder(order++);
             list.add(morning);
@@ -473,8 +473,8 @@ public class AiItineraryService {
             lunch.setCost(Math.round(perSlotCost * 0.8));
             lunch.setTravelDuration("10 phút di chuyển");
             lunch.setCategory("Ẩm thực");
-            lunch.setLng(trip.getCenterLng() - (day - 1) * 0.004);
-            lunch.setLat(trip.getCenterLat() - (day - 1) * 0.002);
+            lunch.setLng(trip.getCenterLng() - day * 0.005);
+            lunch.setLat(trip.getCenterLat() - day * 0.003);
             lunch.setAddress(destination);
             lunch.setSortOrder(order++);
             list.add(lunch);
