@@ -1,5 +1,6 @@
 package ra.travel.controller;
 
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,7 +45,7 @@ public class UserPreferenceController {
 
     @PutMapping
     @Transactional
-    public UserPreferencesDto updatePreferences(@RequestBody UserPreferencesDto request) {
+    public UserPreferencesDto updatePreferences(@Valid @RequestBody UserPreferencesDto request) {
         if (request.email() == null || request.email().isBlank()) {
             throw new IllegalArgumentException("Email không được để trống");
         }

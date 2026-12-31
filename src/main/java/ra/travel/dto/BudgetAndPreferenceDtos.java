@@ -1,7 +1,10 @@
 package ra.travel.dto;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public class BudgetAndPreferenceDtos {
@@ -30,8 +33,12 @@ public class BudgetAndPreferenceDtos {
     ) {}
 
     public record UserPreferencesDto(
+            @NotBlank(message = "Email không được để trống")
+            @Email(message = "Email không đúng định dạng")
             String email,
+            @Size(max = 120, message = "Họ và tên không được vượt quá 120 ký tự")
             String name,
+            @Size(max = 30, message = "Số điện thoại không được vượt quá 30 ký tự")
             String phone,
             String language,
             String currency,
