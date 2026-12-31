@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Activity } from '../types/travel';
 import { formatVND } from '../utils/format';
 
@@ -39,6 +40,9 @@ export function ItineraryMap({
       });
 
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      map.on('load', () => {
+        map.resize();
+      });
       map.on('error', () => {
         // Keep map usable even if a tile request fails transiently
       });
@@ -126,7 +130,7 @@ export function ItineraryMap({
           <p className="mt-1">Vui lòng kiểm tra trình duyệt có hỗ trợ WebGL và kết nối OpenFreeMap.</p>
         </div>
       ) : (
-        <div ref={containerRef} className="h-full w-full" />
+        <div ref={containerRef} className="h-full min-h-[360px] w-full" />
       )}
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm backdrop-blur-sm">
         MapLibre GL JS • OpenFreeMap (hiển thị vị trí, không định tuyến/geocoding)
